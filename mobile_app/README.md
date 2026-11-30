@@ -5,6 +5,9 @@ Aplikasi mobile berbasis **Flutter** untuk deteksi penyakit daun tanaman tomat, 
 Untuk dokumentasi lengkap arsitektur backend, instalasi dependensi, dan panduan pengujian, silakan lihat file dokumentasi utama:
 👉 **[Root README.md](../README.md)**
 
+📦 **Unduh APK Release (`v1.0.0`)**:
+👉 **[LeafItToMe-v1.0.0.apk](https://github.com/Indhirayc/PBL_Kelompok1_LeafItToMe/releases/download/v1.0.0/LeafItToMe-v1.0.0.apk)** | [GitHub Releases](https://github.com/Indhirayc/PBL_Kelompok1_LeafItToMe/releases/tag/v1.0.0)
+
 ---
 
 ## ⚡ Panduan Cepat Menjalankan Modul Mobile
