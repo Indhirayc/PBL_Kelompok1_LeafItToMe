@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -120,14 +121,41 @@ class _RegisterPageState extends State<RegisterPage> {
         _passwordController.text,
         _nameController.text.trim(),
       );
+      // Pastikan sesi bersih sebelum diarahkan ke halaman login.
+      await UserRepository().logout();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Pendaftaran berhasil! Silakan masuk.'),
+          backgroundColor: Colors.green,
           behavior: SnackBarBehavior.floating,
         ),
       );
       context.goNamed('login');
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      var message = 'Pendaftaran gagal. Silakan coba lagi.';
+      switch (e.code) {
+        case 'email-already-in-use':
+          message = 'Email ini sudah terdaftar. Silakan masuk.';
+          break;
+        case 'invalid-email':
+          message = 'Format email tidak valid.';
+          break;
+        case 'weak-password':
+          message = 'Kata sandi terlalu lemah.';
+          break;
+        case 'network-request-failed':
+          message = 'Tidak ada koneksi internet.';
+          break;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.red,
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -142,15 +170,6 @@ class _RegisterPageState extends State<RegisterPage> {
         setState(() {
           _isLoading = false;
         });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pendaftaran berhasil'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-
-        context.goNamed('login');
       }
     }
   }

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/tutorial/data/tutorial_steps.dart';
+import '../../features/tutorial/presentation/widgets/tutorial_target.dart';
+
 class MainBottomNavigation extends StatelessWidget {
   const MainBottomNavigation({
     super.key,
@@ -32,56 +35,68 @@ class MainBottomNavigation extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: _NavigationItem(
-                  label: 'Beranda',
-                  iconPath: 'assets/icons/navigation/home.svg',
-                  isActive: currentIndex == 0,
-                  activeColor: const Color(0xFF07852F),
-                  onTap: () => _handleNavigation(
-                    context,
-                    selectedIndex: 0,
-                    routeName: 'home',
+                child: TutorialTarget(
+                  id: TutorialTargetId.navHome,
+                  child: _NavigationItem(
+                    label: 'Beranda',
+                    iconPath: 'assets/icons/navigation/home.svg',
+                    isActive: currentIndex == 0,
+                    activeColor: const Color(0xFF07852F),
+                    onTap: () => _handleNavigation(
+                      context,
+                      selectedIndex: 0,
+                      routeName: 'home',
+                    ),
                   ),
                 ),
               ),
               Expanded(
-                child: _NavigationItem(
-                  label: 'Panduan',
-                  iconPath: 'assets/icons/navigation/guide.svg',
-                  isActive: currentIndex == 1,
-                  activeColor: const Color(0xFF07852F),
-                  onTap: () => _handleNavigation(
-                    context,
-                    selectedIndex: 1,
-                    routeName: 'guides',
+                child: TutorialTarget(
+                  id: TutorialTargetId.navGuides,
+                  child: _NavigationItem(
+                    label: 'Panduan',
+                    iconPath: 'assets/icons/navigation/guide.svg',
+                    isActive: currentIndex == 1,
+                    activeColor: const Color(0xFF07852F),
+                    onTap: () => _handleNavigation(
+                      context,
+                      selectedIndex: 1,
+                      routeName: 'guides',
+                    ),
                   ),
                 ),
               ),
               Expanded(
-                child: _NavigationItem(
-                  label: 'Tanamanku',
-                  iconPath: 'assets/icons/navigation/plant.svg',
-                  isActive: currentIndex == 2,
+                child: TutorialTarget(
+                  id: TutorialTargetId.navPlants,
+                  child: _NavigationItem(
+                    label: 'Tanamanku',
+                    iconPath: 'assets/icons/navigation/plant.svg',
+                    isActive: currentIndex == 2,
 
-                  // Tanamanku menggunakan warna merah saat aktif.
-                  activeColor: const Color(0xFFE53935),
-                  onTap: () => _handleNavigation(
-                    context,
-                    selectedIndex: 2,
-                    routeName: 'plants',
+                    // Tanamanku menggunakan warna merah saat aktif.
+                    activeColor: const Color(0xFFE53935),
+                    onTap: () => _handleNavigation(
+                      context,
+                      selectedIndex: 2,
+                      routeName: 'plants',
+                    ),
                   ),
                 ),
               ),
               Expanded(
-                child: _NavigationItem(
-                  label: 'Profil',
-                  iconPath: 'assets/icons/navigation/profile.svg',
-                  isActive: currentIndex == 3,
-                  activeColor: const Color(0xFF07852F),
-                  onTap: () => _handleNavigation(
-                    context,
-                    selectedIndex: 3,
-                    routeName: 'profile',
+                child: TutorialTarget(
+                  id: TutorialTargetId.navProfile,
+                  child: _NavigationItem(
+                    label: 'Profil',
+                    iconPath: 'assets/icons/navigation/profile.svg',
+                    isActive: currentIndex == 3,
+                    activeColor: const Color(0xFF07852F),
+                    onTap: () => _handleNavigation(
+                      context,
+                      selectedIndex: 3,
+                      routeName: 'profile',
+                    ),
                   ),
                 ),
               ),

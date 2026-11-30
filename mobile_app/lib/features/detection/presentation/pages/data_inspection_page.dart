@@ -31,11 +31,7 @@ class InspectionDraft {
 class DataInspectionPage extends StatefulWidget {
   const DataInspectionPage({
     super.key,
-    this.plant = const InspectionPlant(
-      name: 'Tomat Pot Depan',
-      id: 'TMT-001',
-      location: 'Teras depan',
-    ),
+    required this.plant,
   });
 
   final InspectionPlant plant;

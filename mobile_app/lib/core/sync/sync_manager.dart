@@ -54,8 +54,22 @@ class SyncManager {
   final ScanApiSource? _apiSource;
   final ScanImageUploader _cloudinarySource;
   final FirestoreScanWriter _firestoreSource;
+  final Map<String, Future<SyncBatchResult>> _inFlightSyncs = {};
 
-  Future<SyncBatchResult> syncPendingRecords(String userId) async {
+  Future<SyncBatchResult> syncPendingRecords(String userId) {
+    final existing = _inFlightSyncs[userId];
+    if (existing != null) return existing;
+
+    final future = _runSyncPendingRecords(userId);
+    _inFlightSyncs[userId] = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightSyncs[userId], future)) {
+        _inFlightSyncs.remove(userId);
+      }
+    });
+  }
+
+  Future<SyncBatchResult> _runSyncPendingRecords(String userId) async {
     final pendingScans = await _localDb.getUnsyncedScans(userId);
     final syncedIds = <String>[];
     final failedIds = <String>[];

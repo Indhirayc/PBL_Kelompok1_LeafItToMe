@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
+import '../../../../core/providers/database_providers.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+import '../../../../features/tutorial/presentation/controllers/tutorial_controller.dart';
 import '../../../../features/detection/presentation/pages/data_inspection_page.dart'
     show InspectionPlant;
 import '../../../../features/history/data/history_data.dart'
@@ -105,6 +107,17 @@ class DashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plantsAsync = ref.watch(plantProvider);
+    final currentUserId = ref.watch(currentUserIdProvider);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final hasPlants = (plantsAsync.value ?? const <Plant>[]).isNotEmpty;
+      TutorialController.instance.maybeStartFirstTime(
+        context,
+        userId: currentUserId,
+        hasPlants: hasPlants,
+      );
+    });
 
     return Scaffold(
       backgroundColor: backgroundColor,

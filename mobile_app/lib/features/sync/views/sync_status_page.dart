@@ -61,7 +61,7 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
             plantName:
                 scan.plantName ??
                 plant?.name ??
-                'Tanaman ${scan.plantId ?? ''}',
+                'Tanaman Tomat',
             diseaseName: scan.diseaseName,
             date: scan.scannedAt,
           );

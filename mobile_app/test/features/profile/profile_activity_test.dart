@@ -35,6 +35,9 @@ class _MemoryScanRepository implements ScanRepository {
   Future<void> saveScanResult(ScanRecordModel record) async {}
 
   @override
+  Future<void> restoreCloudScans(String userId) async {}
+
+  @override
   Future<SyncBatchResult> triggerSync(String userId) async =>
       const SyncBatchResult(syncedIds: [], failedIds: []);
 }

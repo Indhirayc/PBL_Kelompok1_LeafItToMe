@@ -48,7 +48,17 @@ void main() {
   });
 
   testWidgets('tanggal pemeriksaan membuka date picker', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: DataInspectionPage()));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: DataInspectionPage(
+          plant: InspectionPlant(
+            name: 'Tomat Uji',
+            id: 'TMT-TEST',
+            location: 'Kebun',
+          ),
+        ),
+      ),
+    );
 
     await tester.tap(find.byKey(const Key('inspectionDateField')));
     await tester.pumpAndSettle();

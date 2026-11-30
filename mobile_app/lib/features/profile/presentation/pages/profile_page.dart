@@ -12,6 +12,9 @@ import '../../../../core/utils/disease_label_mapper.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../data/repositories/user_repository.dart';
+import '../../../history/data/history_data.dart';
+import '../../../plants/providers/plant_provider.dart';
+import '../../../tutorial/presentation/controllers/tutorial_controller.dart';
 import '../widgets/profile_menu_tile.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 
@@ -58,7 +61,7 @@ final plantActivityStatsProvider =
       );
     });
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
   static const Color primaryGreen = Color(0xFF2F7D4A);
@@ -119,6 +122,8 @@ class ProfilePage extends StatelessWidget {
       } catch (e) {
         debugPrint('Gagal logout: $e');
       }
+      HistoryData.clearSessionCache();
+      TutorialController.instance.clearSession();
       if (context.mounted) {
         context.goNamed('login');
       }
@@ -126,7 +131,7 @@ class ProfilePage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
@@ -177,7 +182,7 @@ class ProfilePage extends StatelessWidget {
                     const SizedBox(height: 24),
                     const _SectionTitle(title: 'Pengaturan Akun'),
                     const SizedBox(height: 12),
-                    _buildAccountMenu(context),
+                    _buildAccountMenu(context, ref),
                     const SizedBox(height: 26),
                     _buildLogoutButton(context),
                   ],
@@ -351,9 +356,9 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  Widget _buildAccountMenu(BuildContext context) {
+  Widget _buildAccountMenu(BuildContext context, WidgetRef ref) {
     final isTablet = MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet;
-    final items = _buildAccountMenuItems(context, isTablet: isTablet);
+    final items = _buildAccountMenuItems(context, ref, isTablet: isTablet);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -406,7 +411,8 @@ class ProfilePage extends StatelessWidget {
   }
 
   List<Widget> _buildAccountMenuItems(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
     required bool isTablet,
   }) {
     return [
@@ -417,6 +423,22 @@ class ProfilePage extends StatelessWidget {
         showDivider: !isTablet,
         onTap: () {
           context.pushNamed('personal-information');
+        },
+      ),
+      ProfileMenuTile(
+        icon: Icons.play_circle_outline_rounded,
+        title: 'Tutorial Penggunaan',
+        subtitle: 'Pelajari cara menggunakan fitur aplikasi',
+        showDivider: !isTablet,
+        onTap: () {
+          final userId = ref.read(currentUserIdProvider);
+          final hasPlants =
+              (ref.read(plantProvider).value ?? const []).isNotEmpty;
+          TutorialController.instance.start(
+            context,
+            userId: userId,
+            hasPlants: hasPlants,
+          );
         },
       ),
       ProfileMenuTile(

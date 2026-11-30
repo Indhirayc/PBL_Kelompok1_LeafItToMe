@@ -27,7 +27,7 @@ class HistoryDetailPage extends StatelessWidget {
         (record.plantName != null || record.plantLocation != null
             ? HistoryPlant(
                 id: record.plantId,
-                name: record.plantName ?? record.plantId,
+                name: record.plantName ?? 'Tanaman Tomat',
                 location: record.plantLocation ?? '',
                 userId: record.userId,
               )

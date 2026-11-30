@@ -351,6 +351,33 @@ class AppDatabase {
     });
   }
 
+  Future<void> insertMissingScans(List<ScanRecordModel> scans) async {
+    if (scans.isEmpty) return;
+    final db = await database;
+    await db.transaction((transaction) async {
+      for (final scan in scans) {
+        final map = scan.toSqliteMap();
+        if (scan.plantId != null) {
+          final plantRows = await transaction.query(
+            'plants',
+            columns: ['id'],
+            where: 'id = ? AND user_id = ? AND deleted_at IS NULL',
+            whereArgs: [scan.plantId, scan.userId],
+            limit: 1,
+          );
+          if (plantRows.isEmpty) {
+            map['plant_id'] = null;
+          }
+        }
+        await transaction.insert(
+          'scans',
+          map,
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    });
+  }
+
   /// Simpan item master data (diseases/tools) sebagai JSON di tabel app_meta
   /// agar aplikasi tetap bisa menampilkan data saat offline.
   Future<void> saveMasterCache(
@@ -374,7 +401,8 @@ class AppDatabase {
     final db = await database;
     final rows = await db.query(
       'app_meta',
-      where: "key = 'master_cache_$key'",
+      where: 'key = ?',
+      whereArgs: ['master_cache_$key'],
       limit: 1,
     );
     if (rows.isEmpty) return null;

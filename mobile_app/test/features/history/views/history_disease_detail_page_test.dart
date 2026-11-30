@@ -4,8 +4,16 @@ import 'package:mobile_app/features/history/data/history_data.dart';
 import 'package:mobile_app/features/history/views/disease_detail_page.dart';
 
 void main() {
-  final record = HistoryData.records.firstWhere(
-    (item) => item.diseaseName == 'Bacterial Spot',
+  final record = HistoryRecord(
+    id: 'H-TEST-BS',
+    plantId: 'TMT-001',
+    plantName: 'Tomat Pot Depan',
+    diseaseName: 'Bacterial Spot',
+    latinName: 'Xanthomonas spp.',
+    date: DateTime(2026, 9, 18, 9, 15),
+    accuracy: 89,
+    isHealthy: false,
+    note: 'Terdapat bercak cokelat pada beberapa daun.',
   );
 
   testWidgets('menampilkan detail penyakit beserta kategori dan risiko', (

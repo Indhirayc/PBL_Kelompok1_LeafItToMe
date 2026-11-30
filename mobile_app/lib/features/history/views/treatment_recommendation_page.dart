@@ -102,7 +102,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
         plant ??
         HistoryPlant(
           id: record.plantId,
-          name: record.plantName ?? record.plantId,
+          name: record.plantName ?? 'Tanaman Tomat',
           location: record.plantLocation ?? '',
           userId: record.userId,
         );
@@ -117,7 +117,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
 
     final List<String> preventions = disease?.preventions ?? const [];
 
-    final String plantLabel = record.plantName ?? plant?.name ?? record.plantId;
+    final String plantLabel = record.plantName ?? plant?.name ?? 'Tanaman Tomat';
 
     final String displayName = HistoryData.displayDiseaseName(
       record.diseaseName,

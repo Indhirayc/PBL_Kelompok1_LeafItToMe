@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
@@ -13,6 +15,7 @@ import '../../features/guide/presentation/pages/disease_detail_page.dart';
 import '../../features/guide/presentation/pages/guide_detail_page.dart';
 import '../../features/guide/presentation/pages/guide_list_page.dart';
 import '../../features/guide/presentation/pages/tool_detail_page.dart';
+import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/plants/views/add_plant_page.dart';
 import '../../features/plants/views/edit_plant_page.dart';
 import '../../features/plants/views/plant_detail_page.dart';
@@ -29,9 +32,42 @@ import '../../features/plants/views/history_detail_page.dart';
 import '../../features/sync/views/sync_status_page.dart';
 
 abstract final class AppRouter {
+  static const Set<String> _publicRoutes = {
+    '/onboarding',
+    '/splash',
+    '/login',
+    '/register',
+    '/forgot-password',
+  };
+
   static final GoRouter router = GoRouter(
-    initialLocation: '/splash',
+    initialLocation: '/onboarding',
+    redirect: (context, state) {
+      if (Firebase.apps.isEmpty) return null;
+
+      final isLoggedIn = FirebaseAuth.instance.currentUser != null;
+      final location = state.matchedLocation;
+
+      if (!isLoggedIn && !_publicRoutes.contains(location)) {
+        return '/login';
+      }
+      if (isLoggedIn &&
+          (location == '/login' ||
+              location == '/register' ||
+              (location == '/onboarding' &&
+                  state.uri.queryParameters['replay'] != 'true'))) {
+        return '/home';
+      }
+      return null;
+    },
     routes: [
+      GoRoute(
+        path: '/onboarding',
+        name: 'onboarding',
+        builder: (context, state) => OnboardingPage(
+          replay: state.uri.queryParameters['replay'] == 'true',
+        ),
+      ),
       GoRoute(
         path: '/splash',
         name: 'splash',
@@ -122,7 +158,7 @@ abstract final class AppRouter {
         builder: (context, state) {
           final nextId = state.extra;
 
-          return AddPlantPage(nextId: nextId is String ? nextId : 'TMT-001');
+          return AddPlantPage(nextId: nextId is String ? nextId : null);
         },
       ),
       GoRoute(
@@ -196,16 +232,7 @@ abstract final class AppRouter {
             return HistoryDetailPage(record: record);
           }
 
-          return const HistoryDetailPage(
-            record: HistoryRecord(
-              plantId: 'TMT-001',
-              plantName: 'Tomat Pot Depan',
-              disease: 'Healthy',
-              date: '28 September 2026',
-              accuracy: '96%',
-              note: 'Daun tampak hijau segar dan tidak ditemukan gejala penyakit.',
-            ),
-          );
+          return const HistoryPage();
         },
       ),
       GoRoute(
@@ -248,9 +275,7 @@ abstract final class AppRouter {
             );
           }
 
-          return TreatmentRecommendationPage(
-            record: history_data.HistoryData.records.first,
-          );
+          return const HistoryPage();
         },
       ),
 
@@ -261,15 +286,11 @@ abstract final class AppRouter {
         builder: (context, state) {
           final plant = state.extra;
 
-          return DataInspectionPage(
-            plant: plant is InspectionPlant
-                ? plant
-                : const InspectionPlant(
-                    name: 'Tomat Pot Depan',
-                    id: 'TMT-001',
-                    location: 'Teras depan',
-                  ),
-          );
+          if (plant is! InspectionPlant) {
+            return const PlantListPage();
+          }
+
+          return DataInspectionPage(plant: plant);
         },
       ),
       GoRoute(
@@ -278,19 +299,11 @@ abstract final class AppRouter {
         builder: (context, state) {
           final draft = state.extra;
 
-          return PhotoSourcePage(
-            draft: draft is InspectionDraft
-                ? draft
-                : InspectionDraft(
-                    plant: const InspectionPlant(
-                      name: 'Tomat Pot Depan',
-                      id: 'TMT-001',
-                      location: 'Teras depan',
-                    ),
-                    inspectionDate: DateTime.now(),
-                    note: '',
-                  ),
-          );
+          if (draft is! InspectionDraft) {
+            return const PlantListPage();
+          }
+
+          return PhotoSourcePage(draft: draft);
         },
       ),
       GoRoute(
@@ -299,22 +312,11 @@ abstract final class AppRouter {
         builder: (context, state) {
           final selection = state.extra;
 
-          return PhotoPreviewPage(
-            selection: selection is InspectionPhotoSelection
-                ? selection
-                : InspectionPhotoSelection(
-                    draft: InspectionDraft(
-                      plant: const InspectionPlant(
-                        name: 'Tomat Pot Depan',
-                        id: 'TMT-001',
-                        location: 'Teras depan',
-                      ),
-                      inspectionDate: DateTime.now(),
-                      note: '',
-                    ),
-                    source: 'Galeri',
-                  ),
-          );
+          if (selection is! InspectionPhotoSelection) {
+            return const PlantListPage();
+          }
+
+          return PhotoPreviewPage(selection: selection);
         },
       ),
       GoRoute(
@@ -323,22 +325,11 @@ abstract final class AppRouter {
         builder: (context, state) {
           final selection = state.extra;
 
-          return DetectionResultPage(
-            selection: selection is InspectionPhotoSelection
-                ? selection
-                : InspectionPhotoSelection(
-                    draft: InspectionDraft(
-                      plant: const InspectionPlant(
-                        name: 'Tomat Pot Depan',
-                        id: 'TMT-001',
-                        location: 'Teras depan',
-                      ),
-                      inspectionDate: DateTime.now(),
-                      note: '',
-                    ),
-                    source: 'Galeri',
-                  ),
-          );
+          if (selection is! InspectionPhotoSelection) {
+            return const PlantListPage();
+          }
+
+          return DetectionResultPage(selection: selection);
         },
       ),
 

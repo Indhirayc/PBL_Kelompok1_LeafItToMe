@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -9,7 +11,13 @@ abstract interface class ScanImageUploader {
 }
 
 class CloudinarySource implements ScanImageUploader {
-  final Dio _dio = Dio();
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 15),
+    ),
+  );
 
   // Ganti dengan Cloud Name Anda atau ambil dari environment config
   static const String _cloudName = 'mgjlgtpf';
@@ -25,6 +33,11 @@ class CloudinarySource implements ScanImageUploader {
     required String localPath,
   }) async {
     try {
+      final file = File(localPath);
+      if (!await file.exists()) {
+        throw StateError('File foto lokal tidak ditemukan: $localPath');
+      }
+
       final url = 'https://api.cloudinary.com/v1_1/$_cloudName/image/upload';
 
       final formData = FormData.fromMap({

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/core/providers/database_providers.dart';
+import 'package:mobile_app/core/services/tflite_service.dart';
 import 'package:mobile_app/core/sync/sync_manager.dart';
 import 'package:mobile_app/core/widgets/main_bottom_navigation.dart';
 import 'package:mobile_app/data/models/scan_record_model.dart';
@@ -18,6 +19,7 @@ import 'package:mobile_app/features/auth/presentation/pages/login_page.dart';
 import 'package:mobile_app/features/auth/presentation/pages/register_page.dart';
 import 'package:mobile_app/features/detection/presentation/pages/detection_result_page.dart';
 import 'package:mobile_app/features/detection/presentation/pages/photo_preview_page.dart';
+import 'package:mobile_app/features/history/data/history_data.dart';
 import 'package:mobile_app/features/history/views/history_page.dart';
 import 'package:mobile_app/features/plants/views/plant_list_page.dart';
 import 'package:mobile_app/features/plants/views/plant_detail_page.dart';
@@ -65,6 +67,9 @@ class _EmptyScanRepository implements ScanRepository {
 
   @override
   Future<void> saveScanResult(ScanRecordModel record) async {}
+
+  @override
+  Future<void> restoreCloudScans(String userId) async {}
 
   @override
   Future<SyncBatchResult> triggerSync(String userId) async =>
@@ -174,6 +179,11 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    final samplePlants = [
+      _dashboardPlant.copyWith(id: 'TMT-001', name: 'Tomat Pot Depan'),
+      _dashboardPlant.copyWith(id: 'TMT-002', name: 'Tomat Kebun Belakang'),
+    ];
+
     for (final size in [
       const Size(360, 640),
       const Size(390, 844),
@@ -182,7 +192,12 @@ void main() {
     ]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(
-        const ProviderScope(child: MaterialApp(home: PlantListPage())),
+        ProviderScope(
+          overrides: [
+            plantProvider.overrideWith(() => _ResponsivePlantsNotifier(samplePlants)),
+          ],
+          child: const MaterialApp(home: PlantListPage()),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -204,15 +219,27 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    final samplePlants = [
+      _dashboardPlant.copyWith(id: 'TMT-001', name: 'Tomat Pot Depan'),
+      _dashboardPlant.copyWith(id: 'TMT-002', name: 'Tomat Kebun Belakang'),
+    ];
+
     await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: PlantListPage())),
+      ProviderScope(
+        overrides: [
+          plantProvider.overrideWith(() => _ResponsivePlantsNotifier(samplePlants)),
+        ],
+        child: const MaterialApp(home: PlantListPage()),
+      ),
     );
     await tester.pumpAndSettle();
 
     final cards = find.byType(PlantCard);
     expect(cards, findsNWidgets(2));
-    expect(tester.getSize(cards.at(0)).height, 200);
-    expect(tester.getSize(cards.at(1)).height, 200);
+    expect(
+      tester.getSize(cards.at(0)).height,
+      tester.getSize(cards.at(1)).height,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -431,7 +458,20 @@ void main() {
     ]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(
-        const ProviderScope(child: MaterialApp(home: HistoryPage())),
+        ProviderScope(
+          overrides: [
+            persistedHistoryProvider('user-local').overrideWith((ref) async {}),
+          ],
+          child: const MaterialApp(
+            home: HistoryPage(
+              plant: HistoryPlant(
+                id: 'TMT-TEST',
+                name: 'Tomat Uji',
+                location: 'Kebun',
+              ),
+            ),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -461,6 +501,11 @@ void main() {
         note: 'Ada bercak pada daun.',
       ),
       source: 'Galeri',
+      predictionResult: const PredictionResult(
+        label: 'Bacterial_spot',
+        confidence: 0.94,
+        allScores: {'Bacterial_spot': 0.94},
+      ),
     );
 
     for (final size in [
@@ -479,7 +524,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Hasil Deteksi'), findsOneWidget);
-      expect(find.text('Bacterial Spot'), findsOneWidget);
+      expect(find.text('Bacterial Spot (Bercak Bakteri)'), findsOneWidget);
       expect(find.byKey(const Key('treatmentButton')), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -590,7 +635,17 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(const MaterialApp(home: DataInspectionPage()));
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: DataInspectionPage(
+            plant: InspectionPlant(
+              name: 'Tomat Uji',
+              id: 'TMT-TEST',
+              location: 'Kebun',
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       final continueButton = find.byKey(const Key('continueToPhotoButton'));

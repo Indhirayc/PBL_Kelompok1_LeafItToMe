@@ -13,7 +13,7 @@ import '../data/history_data.dart';
 import '../widgets/history_card.dart';
 import '../widgets/history_page_header.dart';
 
-final persistedHistoryProvider = FutureProvider.family<void, String>((
+final persistedHistoryProvider = FutureProvider.autoDispose.family<void, String>((
   ref,
   userId,
 ) async {
