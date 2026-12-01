@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../../detection/presentation/pages/data_inspection_page.dart';
 import '../../history/data/history_data.dart' hide HistoryRecord;
+import '../../history/widgets/scanned_leaf_image.dart';
 import '../../../../data/models/scan_record_model.dart';
 import '../models/plant.dart';
 import '../providers/plant_provider.dart';
@@ -15,18 +18,20 @@ import 'history_detail_page.dart';
 
 class _HistoryPreview {
   const _HistoryPreview({
+    required this.id,
     required this.disease,
-    required this.date,
-    required this.accuracy,
+    required this.scannedAt,
+    required this.formattedDate,
     required this.note,
     required this.isHealthy,
     this.photoAssetPath,
     this.cloudImageUrl,
   });
 
+  final String id;
   final String disease;
-  final String date;
-  final String accuracy;
+  final DateTime scannedAt;
+  final String formattedDate;
   final String note;
   final bool isHealthy;
   final String? photoAssetPath;
@@ -39,12 +44,16 @@ class PlantDetailPage extends ConsumerWidget {
   final String plantId;
 
   List<_HistoryPreview> _historiesFor(List<ScanRecordModel> scans) {
-    return scans
+    final sortedScans = List<ScanRecordModel>.from(scans)
+      ..sort((a, b) => b.scannedAt.compareTo(a.scannedAt));
+
+    return sortedScans
         .map(
           (scan) => _HistoryPreview(
+            id: scan.id,
             disease: scan.diseaseName,
-            date: formatHistoryDate(scan.scannedAt),
-            accuracy: '${(scan.confidence * 100).round().clamp(0, 100)}%',
+            scannedAt: scan.scannedAt,
+            formattedDate: formatHistoryDateTime(scan.scannedAt),
             note: scan.notes ?? 'Tidak ada catatan tambahan.',
             isHealthy: HistoryData.isHealthyName(scan.diseaseName),
             photoAssetPath: scan.localImagePath,
@@ -108,7 +117,29 @@ class PlantDetailPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildPlantAvatar({double size = 58}) {
+  Widget _buildPlantAvatar(Plant plant, {double size = 58}) {
+    if (plant.imagePath != null && File(plant.imagePath!).existsSync()) {
+      return Container(
+        width: size,
+        height: size,
+        clipBehavior: Clip.antiAlias,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+        ),
+        child: Image.file(
+          File(plant.imagePath!),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              _buildDefaultPlantAvatar(size: size),
+        ),
+      );
+    }
+    return _buildDefaultPlantAvatar(size: size);
+  }
+
+  Widget _buildDefaultPlantAvatar({double size = 58}) {
     return Container(
       width: size,
       height: size,
@@ -144,10 +175,10 @@ class PlantDetailPage extends ConsumerWidget {
   Widget _buildHistoryItem({
     required String title,
     required String date,
-    required String accuracy,
-    required Color avatarColor,
     required bool isHealthy,
     required VoidCallback onTap,
+    String? photoAssetPath,
+    String? cloudImageUrl,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -167,31 +198,29 @@ class PlantDetailPage extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: avatarColor,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    isHealthy
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.warning_amber_rounded,
-                    color: isHealthy
-                        ? const Color(0xFF1B5E20)
-                        : const Color(0xFFD7442D),
-                    size: 25,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: ScannedLeafImage(
+                      cloudImageUrl: cloudImageUrl,
+                      localPath: photoAssetPath,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      isHealthy: isHealthy,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         title,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
@@ -199,21 +228,12 @@ class PlantDetailPage extends ConsumerWidget {
                           color: Color(0xFF1F3826),
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
                         date,
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF75857B),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        accuracy,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1B5E20),
                         ),
                       ),
                     ],
@@ -280,8 +300,8 @@ class PlantDetailPage extends ConsumerWidget {
         plantId: plant.id,
         plantName: plant.name,
         disease: history.disease,
-        date: history.date,
-        accuracy: history.accuracy,
+        date: history.formattedDate,
+        accuracy: '',
         note: history.note,
         userId: plant.userId,
         photoAssetPath: history.photoAssetPath,
@@ -298,6 +318,7 @@ class PlantDetailPage extends ConsumerWidget {
         name: plant.name,
         location: plant.location,
         userId: plant.userId,
+        imagePath: plant.imagePath,
       ),
     );
   }
@@ -327,7 +348,7 @@ class PlantDetailPage extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildPlantAvatar(size: 60),
+              _buildPlantAvatar(plant, size: 60),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -345,7 +366,7 @@ class PlantDetailPage extends ConsumerWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${plant.id} • ${plant.location}',
+                      plant.location,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -375,6 +396,50 @@ class PlantDetailPage extends ConsumerWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  key: const Key('editProfileCardButton'),
+                  onTap: () {
+                    context.pushNamed(
+                      'edit-plant',
+                      pathParameters: {'plantId': plant.id},
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFC8E6C9)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 14,
+                          color: Color(0xFF2E7D32),
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Edit',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF2E7D32),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -386,7 +451,7 @@ class PlantDetailPage extends ConsumerWidget {
           AppButton(
             key: const Key('scanPlantButton'),
             label: 'Scan Daun',
-            height: 50,
+            height: 48,
             onPressed: () => _openInspectionForm(context, plant),
           ),
         ],
@@ -446,12 +511,10 @@ class PlantDetailPage extends ConsumerWidget {
               children: recentHistories.map((history) {
                 return _buildHistoryItem(
                   title: history.disease,
-                  date: history.date,
-                  accuracy: 'Akurasi ${history.accuracy}',
-                  avatarColor: history.isHealthy
-                      ? const Color(0xFFE2F1E4)
-                      : const Color(0xFFFFE0D6),
+                  date: history.formattedDate,
                   isHealthy: history.isHealthy,
+                  photoAssetPath: history.photoAssetPath,
+                  cloudImageUrl: history.cloudImageUrl,
                   onTap: () => _openHistoryDetail(
                     context,
                     plant: plant,
@@ -639,8 +702,23 @@ class PlantDetailPage extends ConsumerWidget {
         centerTitle: false,
         titleSpacing: 0,
         actions: [
+          IconButton(
+            key: const Key('editPlantButton'),
+            tooltip: 'Edit Profil Tanaman',
+            onPressed: () {
+              context.pushNamed(
+                'edit-plant',
+                pathParameters: {'plantId': plant.id},
+              );
+            },
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            splashRadius: 22,
+            color: const Color(0xFF2F7D4A),
+            icon: const Icon(Icons.edit_outlined, size: 22),
+          ),
           Padding(
-            padding: const EdgeInsets.only(right: 20),
+            padding: const EdgeInsets.only(right: 16),
             child: IconButton(
               tooltip: 'Hapus Tanaman',
               onPressed: () {

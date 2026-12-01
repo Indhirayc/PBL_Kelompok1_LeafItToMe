@@ -20,20 +20,31 @@ const List<String> _historyMonthNames = [
   'Desember',
 ];
 
-String formatHistoryDate(DateTime date) =>
-    '${date.day} ${_historyMonthNames[date.month - 1]} ${date.year}';
+String formatHistoryDate(DateTime date) {
+  final local = date.toLocal();
+  return '${local.day} ${_historyMonthNames[local.month - 1]} ${local.year}';
+}
+
+String formatHistoryDateTime(DateTime date) {
+  final local = date.toLocal();
+  final hour = local.hour.toString().padLeft(2, '0');
+  final minute = local.minute.toString().padLeft(2, '0');
+  return '${formatHistoryDate(local)} • $hour:$minute';
+}
 
 class HistoryPlant {
   final String id;
   final String name;
   final String location;
   final String userId;
+  final String? imagePath;
 
   const HistoryPlant({
     required this.id,
     required this.name,
     required this.location,
     this.userId = 'user-local',
+    this.imagePath,
   });
 }
 
@@ -47,6 +58,7 @@ class HistoryDisease {
   final List<String> preventions;
   final List<String> treatments;
   final String searchKeyword;
+  final String? imageAssetPath;
 
   const HistoryDisease({
     required this.name,
@@ -58,6 +70,7 @@ class HistoryDisease {
     required this.preventions,
     required this.treatments,
     required this.searchKeyword,
+    this.imageAssetPath,
   });
 }
 
@@ -137,7 +150,7 @@ abstract final class HistoryData {
       plantId: 'TMT-001',
       diseaseName: 'Healthy',
       latinName: 'Solanum lycopersicum',
-      date: DateTime(2026, 9, 28),
+      date: DateTime(2026, 9, 28, 14, 30),
       accuracy: 96,
       isHealthy: true,
       note: 'Daun tampak hijau segar, tidak ditemukan bercak.',
@@ -148,7 +161,7 @@ abstract final class HistoryData {
       plantId: 'TMT-001',
       diseaseName: 'Bacterial Spot',
       latinName: 'Xanthomonas spp.',
-      date: DateTime(2026, 9, 18),
+      date: DateTime(2026, 9, 18, 9, 15),
       accuracy: 89,
       isHealthy: false,
       note: 'Terdapat bercak cokelat pada beberapa daun.',
@@ -159,7 +172,7 @@ abstract final class HistoryData {
       plantId: 'TMT-001',
       diseaseName: 'Healthy',
       latinName: 'Solanum lycopersicum',
-      date: DateTime(2026, 9, 2),
+      date: DateTime(2026, 9, 2, 16, 45),
       accuracy: 94,
       isHealthy: true,
       note: 'Tanaman dalam kondisi sehat.',
@@ -170,7 +183,7 @@ abstract final class HistoryData {
       plantId: 'TMT-001',
       diseaseName: 'Leaf Mold',
       latinName: 'Passalora fulva',
-      date: DateTime(2026, 8, 24),
+      date: DateTime(2026, 8, 24, 11, 20),
       accuracy: 91,
       isHealthy: false,
       note: 'Terlihat bercak kekuningan dan lapisan seperti jamur pada daun.',
@@ -181,7 +194,7 @@ abstract final class HistoryData {
       plantId: 'TMT-001',
       diseaseName: 'Late Blight',
       latinName: 'Phytophthora infestans',
-      date: DateTime(2026, 8, 12),
+      date: DateTime(2026, 8, 12, 8, 10),
       accuracy: 87,
       isHealthy: false,
       note: 'Ditemukan bercak berwarna cokelat gelap pada bagian tepi daun.',
@@ -192,7 +205,7 @@ abstract final class HistoryData {
       plantId: 'TMT-002',
       diseaseName: 'Healthy',
       latinName: 'Solanum lycopersicum',
-      date: DateTime(2026, 9, 25),
+      date: DateTime(2026, 9, 25, 15, 0),
       accuracy: 95,
       isHealthy: true,
       note: 'Kondisi tanaman sehat dan daun tidak menunjukkan gejala penyakit.',
@@ -203,7 +216,7 @@ abstract final class HistoryData {
       plantId: 'TMT-002',
       diseaseName: 'Leaf Mold',
       latinName: 'Passalora fulva',
-      date: DateTime(2026, 9, 10),
+      date: DateTime(2026, 9, 10, 10, 30),
       accuracy: 88,
       isHealthy: false,
       note: 'Ditemukan bercak kekuningan pada permukaan bagian atas daun.',
@@ -214,7 +227,7 @@ abstract final class HistoryData {
       plantId: 'TMT-002',
       diseaseName: 'Late Blight',
       latinName: 'Phytophthora infestans',
-      date: DateTime(2026, 8, 22),
+      date: DateTime(2026, 8, 22, 13, 40),
       accuracy: 90,
       isHealthy: false,
       note: 'Ditemukan bercak basah kehitaman pada bagian tepi daun.',
@@ -244,6 +257,7 @@ abstract final class HistoryData {
       'Kurangi kelembapan di sekitar tanaman dengan memperbaiki sirkulasi udara dan menghindari penyiraman berlebih.',
     ],
     searchKeyword: 'bakterisida tembaga bacterial spot tomat',
+    imageAssetPath: 'assets/images/bacterial_spot.jpg',
   );
 
   static const HistoryDisease leafMold = HistoryDisease(
@@ -268,6 +282,7 @@ abstract final class HistoryData {
       'Kurangi kelembapan kandang tanaman',
     ],
     searchKeyword: 'fungisida mancozeb obat jamur daun tomat',
+    imageAssetPath: 'assets/images/leaf_mold.jpg',
   );
 
   static const HistoryDisease lateBlight = HistoryDisease(
@@ -292,12 +307,66 @@ abstract final class HistoryData {
       'Perbaiki drainase dan sirkulasi udara',
     ],
     searchKeyword: 'fungisida tembaga busuk daun late blight',
+    imageAssetPath: 'assets/images/late_blight.jpg',
+  );
+
+  static const HistoryDisease tylcv = HistoryDisease(
+    name: 'Tomato Yellow Leaf Curl Virus (TYLCV)',
+    latinName: 'Begomovirus',
+    category: 'Virus',
+    severity: 'Risiko Tinggi',
+    severityColor: Color(0xFFD32F2F),
+    symptoms: [
+      'Daun melengkung ke atas dan mengkerut',
+      'Warna daun menguning terutama di sela tulang daun',
+      'Tanaman kerdil dan gagal berbuah',
+    ],
+    preventions: [
+      'Kendalikan hama kutu kebul (vektor virus) dengan mulsa perak atau perangkap kuning.',
+      'Gunakan varietas tomat yang tahan virus jika tersedia di wilayah setempat.',
+      'Segera cabut dan musnahkan tanaman yang terinfeksi agar tidak menular ke tanaman lain.',
+    ],
+    treatments: [
+      'Belum ada obat kimia untuk membunuh virus pada tanaman yang sudah terlanjur terinfeksi.',
+      'Cabut dan musnahkan tanaman yang parah agar tidak menjadi sumber inokulum bagi kutu kebul.',
+      'Semprot insektisida/insektisida nabati untuk menekan populasi kutu kebul.',
+    ],
+    searchKeyword: 'insektisida kutu kebul virus kuning tomat',
+    imageAssetPath: 'assets/images/tylcv.jpg',
+  );
+
+  static const HistoryDisease healthy = HistoryDisease(
+    name: 'Tanaman Sehat',
+    latinName: 'Solanum lycopersicum',
+    category: 'Tanaman Sehat',
+    severity: 'Kondisi Prima',
+    severityColor: Color(0xFF2E7D32),
+    symptoms: [
+      'Daun berwarna hijau segar dan merata',
+      'Tidak ada bercak, kerutan, atau tanda infeksi patogen',
+      'Pertumbuhan tanaman terpantau subur dan optimal',
+    ],
+    preventions: [
+      'Lakukan penyiraman teratur di pagi hari secukupnya pada media tanam.',
+      'Pastikan tanaman mendapat sinar matahari yang cukup (minimal 6–8 jam sehari).',
+      'Beri nutrisi dan pupuk secara berkala sesuai fase pertumbuhan.',
+      'Pantau kondisi daun secara rutin untuk mendeteksi potensi hama sejak dini.',
+    ],
+    treatments: [
+      'Pertahankan jadwal penyiraman dan pemupukan yang seimbang.',
+      'Lakukan pemangkasan (pruning) tunas air dan daun tua bawah untuk menjaga sirkulasi udara.',
+      'Jaga kebersihan lingkungan tanam dari gulma dan dedaunan kering yang gugur.',
+    ],
+    searchKeyword: 'pupuk nutrisi tanaman tomat',
+    imageAssetPath: 'assets/images/tomato_plant.png',
   );
 
   static const Map<String, HistoryDisease> _diseasesById = {
     'P001': bacterialSpot,
     'P002': lateBlight,
     'P003': leafMold,
+    'P004': tylcv,
+    'P005': healthy,
   };
 
   static String normalizeDiseaseName(String value) =>
@@ -310,6 +379,9 @@ abstract final class HistoryData {
   static bool isHealthyName(String? name) => DiseaseLabelMapper.isHealthy(name);
 
   static HistoryDisease? byDisease(String? name) {
+    if (isHealthyName(name)) {
+      return healthy;
+    }
     final documentId = DiseaseLabelMapper.documentId(name);
     return documentId == null ? null : _diseasesById[documentId];
   }
@@ -340,6 +412,7 @@ abstract final class HistoryData {
         name: plant.name,
         location: plant.location,
         userId: plant.userId,
+        imagePath: plant.imagePath,
       );
       final index = plants.indexWhere(
         (item) => item.id == plant.id && item.userId == plant.userId,
