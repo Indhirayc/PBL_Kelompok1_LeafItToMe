@@ -75,7 +75,7 @@ class _ScannedLeafImageState extends State<ScannedLeafImage> {
       _resolvedPath = null;
     });
 
-    final String? resolved;
+    String? resolved;
     try {
       resolved = await _photoCache.resolve(
         localPath: localPath,
