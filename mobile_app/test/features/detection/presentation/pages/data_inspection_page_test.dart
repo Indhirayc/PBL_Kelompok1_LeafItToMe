@@ -39,7 +39,8 @@ void main() {
 
     expect(find.text('Data Pemeriksaan'), findsOneWidget);
     expect(find.text('Tomat Uji'), findsOneWidget);
-    expect(find.text('TMT-123  •  Kebun'), findsOneWidget);
+    expect(find.text('Kebun'), findsOneWidget);
+    expect(find.textContaining('TMT-123'), findsNothing);
     expect(find.text('Tanggal pemeriksaan'), findsOneWidget);
     expect(find.text('Catatan tambahan (opsional)'), findsOneWidget);
     expect(find.byKey(const Key('inspectionNoteField')), findsOneWidget);
@@ -139,6 +140,7 @@ void main() {
 
     expect(find.text('Data Pemeriksaan'), findsOneWidget);
     expect(find.text('Tomat Balkon'), findsOneWidget);
-    expect(find.text('TMT-456  •  Balkon'), findsOneWidget);
+    expect(find.text('Balkon'), findsOneWidget);
+    expect(find.textContaining('TMT-456'), findsNothing);
   });
 }

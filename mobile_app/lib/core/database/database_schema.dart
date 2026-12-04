@@ -1,13 +1,13 @@
-/// Cetak biru (DDL) database SQLite LeafItToMe — versi 7.
+/// Cetak biru (DDL) database SQLite LeafItToMe — versi 8.
 ///
 /// Menyajikan skema tabel database offline-first aplikasi (`sqflite`):
-/// 8 tabel ternormalisasi: `plants`, `scans`, `diseases`, `guides`, `tools`,
-/// `products`, `sync_queue`, dan `app_meta`.
+/// 9 tabel ternormalisasi: `plants`, `scans`, `diseases`, `guides`, `tools`,
+/// `products`, `sync_queue`, `app_meta`, dan `reminders`.
 ///
 /// Skema ini adalah Single Source of Truth yang dieksekusi oleh `AppDatabase`.
 library;
 
-const int kLeafItToMeDatabaseVersion = 7;
+const int kLeafItToMeDatabaseVersion = 8;
 
 /// Daftar nama tabel yang dikelola oleh database aplikasi.
 const List<String> kLeafItToMeTables = <String>[
@@ -19,6 +19,7 @@ const List<String> kLeafItToMeTables = <String>[
   'products',
   'sync_queue',
   'app_meta',
+  'reminders',
 ];
 
 /// Urutan pembuatan tabel & indeks. Dipakai `AppDatabase` saat inisialisasi database baru.
@@ -117,12 +118,32 @@ const List<String> kLeafItToMeSchema = <String>[
     updated_at TEXT NOT NULL
   )
   ''',
+  '''
+  CREATE TABLE IF NOT EXISTS reminders (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    plant_id TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    reminder_type TEXT NOT NULL,
+    scheduled_at TEXT NOT NULL,
+    repeat_type TEXT NOT NULL DEFAULT 'none',
+    custom_interval_days INTEGER,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    notification_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (plant_id) REFERENCES plants(id) ON DELETE SET NULL
+  )
+  ''',
   'CREATE INDEX IF NOT EXISTS idx_scans_user ON scans (user_id)',
   'CREATE INDEX IF NOT EXISTS idx_scans_plant ON scans (plant_id)',
   'CREATE INDEX IF NOT EXISTS idx_scans_sync ON scans (sync_status)',
   'CREATE INDEX IF NOT EXISTS idx_plants_status ON plants (status)',
   'CREATE INDEX IF NOT EXISTS idx_plants_deleted ON plants (deleted_at)',
   'CREATE INDEX IF NOT EXISTS idx_plants_user ON plants (user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_reminders_user ON reminders (user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_reminders_active ON reminders (user_id, is_active)',
 ];
 
 /// Referensi 5 kelas penyakit yang dipakai model ML & master data awal.

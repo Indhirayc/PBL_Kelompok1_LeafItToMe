@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/database_providers.dart';
+import '../../../../core/utils/disease_label_mapper.dart';
 import '../../../../data/models/scan_record_model.dart';
 import '../models/plant.dart';
 
@@ -95,3 +96,89 @@ final plantScanHistoryProvider =
           .read(scanRepositoryProvider)
           .getScansByPlantId(plantId, userId);
     });
+
+class PlantActivityStats {
+  const PlantActivityStats({
+    required this.totalPlants,
+    required this.healthyCount,
+    required this.attentionCount,
+  });
+
+  final int totalPlants;
+  final int healthyCount;
+  final int attentionCount;
+
+  static const empty = PlantActivityStats(
+    totalPlants: 0,
+    healthyCount: 0,
+    attentionCount: 0,
+  );
+}
+
+/// Sumber tunggal statistik aktivitas tanaman untuk Dashboard, Tanamanku, dan Profil.
+/// - Total Tanaman: jumlah entitas tanaman unik milik user.
+/// - Kondisi Sehat: jumlah tanaman dengan hasil pemeriksaan terbaru berstatus sehat.
+/// - Perlu Perhatian: jumlah tanaman dengan hasil pemeriksaan terbaru perlu perhatian.
+/// - Tanaman tanpa hasil pemeriksaan tetap dihitung di Total Tanaman, tetapi tidak
+///   dimasukkan ke Kondisi Sehat maupun Perlu Perhatian.
+final plantActivityStatsProvider = FutureProvider<PlantActivityStats>((
+  ref,
+) async {
+  final userId = ref.watch(currentUserIdProvider);
+  final plants = await ref.watch(plantProvider.future);
+
+  var dbAvailable = true;
+  List<ScanRecordModel> activeScans = const [];
+  try {
+    activeScans = await ref
+        .read(databaseProvider)
+        .getActiveScansForStats(userId);
+  } catch (_) {
+    dbAvailable = false;
+  }
+
+  final latestScanByPlant = <String, ScanRecordModel>{};
+  for (final scan in activeScans) {
+    final plantId = scan.plantId;
+    if (plantId != null &&
+        plantId.isNotEmpty &&
+        !latestScanByPlant.containsKey(plantId)) {
+      latestScanByPlant[plantId] = scan;
+    }
+  }
+
+  var healthyCount = 0;
+  var attentionCount = 0;
+  for (final plant in plants) {
+    final latestScan = latestScanByPlant[plant.id];
+    if (latestScan != null) {
+      if (DiseaseLabelMapper.isHealthy(latestScan.diseaseName)) {
+        healthyCount++;
+      } else {
+        attentionCount++;
+      }
+      continue;
+    }
+
+    if (!dbAvailable) {
+      final hasInspection =
+          plant.lastInspectionDate.trim().isNotEmpty &&
+          !plant.lastInspectionDate.toLowerCase().contains(
+            'belum ada pemeriksaan',
+          );
+      if (hasInspection) {
+        if (DiseaseLabelMapper.isHealthy(plant.status)) {
+          healthyCount++;
+        } else {
+          attentionCount++;
+        }
+      }
+    }
+  }
+
+  return PlantActivityStats(
+    totalPlants: plants.length,
+    healthyCount: healthyCount,
+    attentionCount: attentionCount,
+  );
+});

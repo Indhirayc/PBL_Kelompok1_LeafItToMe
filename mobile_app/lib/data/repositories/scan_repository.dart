@@ -9,6 +9,7 @@ import '../datasources/local/app_database.dart';
 import '../datasources/remote/firestore_scan_source.dart';
 import '../models/scan_record_model.dart';
 import '../../core/sync/sync_manager.dart';
+import '../../core/utils/scan_photo_storage.dart';
 
 class ScanRepository {
   final AppDatabase _localDb;
@@ -24,10 +25,17 @@ class ScanRepository {
        _firestoreSource = firestoreSource;
 
   Future<void> saveScanResult(ScanRecordModel record) async {
-    await _localDb.saveScanResult(record);
+    final persistedPath = await ScanPhotoStorage.persistIfNeeded(
+      record.localImagePath,
+      scanId: record.id,
+    );
+    final persistedRecord = persistedPath == record.localImagePath
+        ? record
+        : record.copyWith(localImagePath: persistedPath);
+    await _localDb.saveScanResult(persistedRecord);
     unawaited(
       _syncManager
-          .syncPendingRecords(record.userId)
+          .syncPendingRecords(persistedRecord.userId)
           .then<void>(
             (result) {
               if (result.hasFailures) {

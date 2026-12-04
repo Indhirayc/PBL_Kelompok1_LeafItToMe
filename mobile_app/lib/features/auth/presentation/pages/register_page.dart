@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import 'package:mobile_app/data/repositories/user_repository.dart';
 
+import '../../../../core/utils/auth_error_mapper.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_text_field.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -103,11 +105,9 @@ class _RegisterPageState extends State<RegisterPage> {
     }
     // 2. Cek persetujuan syarat & ketentuan
     if (!_agreeToTerms) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Setujui Syarat & Ketentuan dan Kebijakan Privasi'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.showWarning(
+        context,
+        'Setujui Syarat & Ketentuan dan Kebijakan Privasi terlebih dahulu.',
       );
       return;
     }
@@ -124,46 +124,22 @@ class _RegisterPageState extends State<RegisterPage> {
       // Pastikan sesi bersih sebelum diarahkan ke halaman login.
       await UserRepository().logout();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pendaftaran berhasil! Silakan masuk.'),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.showSuccess(
+        context,
+        'Pendaftaran berhasil! Silakan masuk dengan akun baru Anda.',
       );
       context.goNamed('login');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-      var message = 'Pendaftaran gagal. Silakan coba lagi.';
-      switch (e.code) {
-        case 'email-already-in-use':
-          message = 'Email ini sudah terdaftar. Silakan masuk.';
-          break;
-        case 'invalid-email':
-          message = 'Format email tidak valid.';
-          break;
-        case 'weak-password':
-          message = 'Kata sandi terlalu lemah.';
-          break;
-        case 'network-request-failed':
-          message = 'Tidak ada koneksi internet.';
-          break;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.red,
-        ),
+      AppFeedback.showError(
+        context,
+        AuthErrorMapper.message(e, action: AuthAction.register),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Pendaftaran gagal: ${e.toString()}'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.red,
-        ),
+      AppFeedback.showError(
+        context,
+        AuthErrorMapper.message(e, action: AuthAction.register),
       );
     } finally {
       if (mounted) {
@@ -180,8 +156,11 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFBFCF9),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: AppContentLayout(
           maxWidth: 480,
@@ -197,22 +176,22 @@ class _RegisterPageState extends State<RegisterPage> {
                   _buildLogo(),
                   const SizedBox(height: 14),
 
-                  const Text(
+                  Text(
                     'Buat akun baru',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Color(0xFF124B35),
+                      color: colorScheme.onSurface,
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 5),
 
-                  const Text(
+                  Text(
                     'Simpan riwayat dan pantau tanamanmu.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Color(0xFF718478),
+                      color: colorScheme.onSurfaceVariant,
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
                     ),

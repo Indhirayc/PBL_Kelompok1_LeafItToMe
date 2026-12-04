@@ -7,14 +7,17 @@ import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
-import '../../../../core/providers/database_providers.dart';
-import '../../../../core/utils/disease_label_mapper.dart';
+import '../../../../app/theme/theme_provider.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/widgets/app_content_layout.dart';
-import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../data/repositories/user_repository.dart';
 import '../../../history/data/history_data.dart';
 import '../../../plants/providers/plant_provider.dart';
+import '../../../plants/widgets/plant_activity_stats_row.dart';
+import '../../../tutorial/data/tutorial_steps.dart';
 import '../../../tutorial/presentation/controllers/tutorial_controller.dart';
+import '../../../tutorial/presentation/widgets/tutorial_target.dart';
 import '../widgets/profile_menu_tile.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 
@@ -32,89 +35,21 @@ FirebaseAuth? _firebaseAuth() {
   return app == null ? null : FirebaseAuth.instanceFor(app: app);
 }
 
-class PlantActivityStats {
-  const PlantActivityStats({
-    required this.totalScans,
-    required this.diseasedScans,
-    required this.healthyScans,
-  });
-
-  final int totalScans;
-  final int diseasedScans;
-  final int healthyScans;
-}
-
-final plantActivityStatsProvider =
-    FutureProvider.autoDispose<PlantActivityStats>((ref) async {
-      final userId = ref.watch(currentUserIdProvider);
-      final scans = await ref
-          .read(scanRepositoryProvider)
-          .getUserHistory(userId);
-      final healthyScans = scans
-          .where((scan) => DiseaseLabelMapper.isHealthy(scan.diseaseName))
-          .length;
-
-      return PlantActivityStats(
-        totalScans: scans.length,
-        diseasedScans: scans.length - healthyScans,
-        healthyScans: healthyScans,
-      );
-    });
-
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
-  static const Color primaryGreen = Color(0xFF2F7D4A);
-  static const Color darkGreen = Color(0xFF183E2D);
-  static const Color backgroundColor = Color(0xFFF8FAF5);
-  static const Color secondaryText = Color(0xFF75857B);
-  static const Color borderColor = Color(0xFFE3EAE4);
-  static const Color dangerColor = Color(0xFFE5484D);
-
   Future<void> _showLogoutDialog(BuildContext context) async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text(
-            'Keluar dari akun?',
-            style: TextStyle(
-              color: darkGreen,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          content: const Text(
-            'Apakah kamu yakin ingin keluar dari akun LeafItToMe?',
-            style: TextStyle(color: secondaryText, fontSize: 14, height: 1.5),
-          ),
-          actions: [
-            AppButton(
-              label: 'Batal',
-              width: null,
-              variant: AppButtonVariant.secondary,
-              onPressed: () {
-                Navigator.of(dialogContext).pop(false);
-              },
-            ),
-            AppButton(
-              label: 'Keluar',
-              width: null,
-              variant: AppButtonVariant.destructive,
-              onPressed: () {
-                Navigator.of(dialogContext).pop(true);
-              },
-            ),
-          ],
-        );
-      },
+    final shouldLogout = await AppFeedback.confirm(
+      context,
+      title: 'Keluar dari akun?',
+      message: 'Apakah kamu yakin ingin keluar dari akun LeafItToMe?',
+      confirmLabel: 'Keluar',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+      icon: Icons.logout_rounded,
     );
 
-    if (shouldLogout == true) {
+    if (shouldLogout) {
       try {
         if (Firebase.apps.isNotEmpty) {
           await UserRepository().logout();
@@ -124,6 +59,7 @@ class ProfilePage extends ConsumerWidget {
       }
       HistoryData.clearSessionCache();
       TutorialController.instance.clearSession();
+      await LocalNotificationService.instance.cancelAll();
       if (context.mounted) {
         context.goNamed('login');
       }
@@ -132,18 +68,21 @@ class ProfilePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: backgroundColor,
+        backgroundColor: theme.scaffoldBackgroundColor,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 20,
-        title: const Text(
+        title: Text(
           'Profil',
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontSize: 22,
             fontWeight: FontWeight.w700,
           ),
@@ -169,13 +108,21 @@ class ProfilePage extends ConsumerWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: _buildProfileCard(context)),
+                          Expanded(
+                            child: TutorialTarget(
+                              id: TutorialTargetId.profileOverview,
+                              child: _buildProfileCard(context),
+                            ),
+                          ),
                           const SizedBox(width: 24),
                           const Expanded(child: _ActivitySection()),
                         ],
                       )
                     else ...[
-                      _buildProfileCard(context),
+                      TutorialTarget(
+                        id: TutorialTargetId.profileOverview,
+                        child: _buildProfileCard(context),
+                      ),
                       const SizedBox(height: 24),
                       const _ActivitySection(),
                     ],
@@ -199,6 +146,10 @@ class ProfilePage extends ConsumerWidget {
 
   Widget _buildProfileCard(BuildContext context) {
     final auth = _firebaseAuth();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return StreamBuilder<User?>(
       stream: auth?.userChanges() ?? const Stream<User?>.empty(),
       builder: (context, snapshot) {
@@ -214,16 +165,21 @@ class ProfilePage extends ConsumerWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Colors.white, Color(0xFFF7FAF7)],
+            gradient: LinearGradient(
+              colors: isDark
+                  ? [
+                      colorScheme.surface,
+                      Color.lerp(colorScheme.surface, colorScheme.primary, 0.06)!,
+                    ]
+                  : const [Colors.white, Color(0xFFF7FAF7)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFFDCE7DF)),
+            border: Border.all(color: colorScheme.outlineVariant),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF183E2D).withValues(alpha: 0.04),
+                color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.04),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -241,19 +197,26 @@ class ProfilePage extends ConsumerWidget {
                     ? EdgeInsets.zero
                     : const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEAF5EB),
+                  color: isDark
+                      ? colorScheme.primary.withValues(alpha: 0.16)
+                      : const Color(0xFFEAF5EB),
                   shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFC7E6CC), width: 1.5),
+                  border: Border.all(
+                    color: isDark
+                        ? colorScheme.primary.withValues(alpha: 0.35)
+                        : const Color(0xFFC7E6CC),
+                    width: 1.5,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF2F7D4A).withValues(alpha: 0.10),
+                      color: colorScheme.primary.withValues(alpha: 0.10),
                       blurRadius: 8,
                       offset: const Offset(0, 3),
                     ),
                   ],
                 ),
                 child: ClipOval(
-                  child: _buildAvatarWidget(user?.photoURL),
+                  child: _buildAvatarWidget(context, user?.photoURL),
                 ),
               ),
               const SizedBox(width: 15),
@@ -265,8 +228,8 @@ class ProfilePage extends ConsumerWidget {
                       displayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: darkGreen,
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
@@ -277,8 +240,8 @@ class ProfilePage extends ConsumerWidget {
                       email,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: secondaryText,
+                      style: TextStyle(
+                        color: colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -292,11 +255,11 @@ class ProfilePage extends ConsumerWidget {
                         icon: const Icon(Icons.edit_outlined, size: 14),
                         label: const Text('Edit Profil'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: primaryGreen,
+                          foregroundColor: colorScheme.primary,
                           side: BorderSide(
-                            color: primaryGreen.withValues(alpha: 0.35),
+                            color: colorScheme.primary.withValues(alpha: 0.35),
                           ),
-                          backgroundColor: Colors.white,
+                          backgroundColor: colorScheme.surface,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           textStyle: const TextStyle(
                             fontSize: 11.5,
@@ -318,7 +281,7 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  Widget _buildAvatarWidget(String? photoURL) {
+  Widget _buildAvatarWidget(BuildContext context, String? photoURL) {
     if (photoURL != null && photoURL.isNotEmpty) {
       if (File(photoURL).existsSync()) {
         return Image.file(
@@ -326,7 +289,8 @@ class ProfilePage extends ConsumerWidget {
           width: 72,
           height: 72,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => _buildFallbackLogo(),
+          errorBuilder: (context, error, stackTrace) =>
+              _buildFallbackLogo(context),
         );
       } else if (Uri.tryParse(photoURL)?.hasScheme ?? false) {
         return Image.network(
@@ -334,22 +298,23 @@ class ProfilePage extends ConsumerWidget {
           width: 72,
           height: 72,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => _buildFallbackLogo(),
+          errorBuilder: (context, error, stackTrace) =>
+              _buildFallbackLogo(context),
         );
       }
     }
-    return _buildFallbackLogo();
+    return _buildFallbackLogo(context);
   }
 
-  Widget _buildFallbackLogo() {
+  Widget _buildFallbackLogo(BuildContext context) {
     return Image.asset(
       'assets/images/splash/leafittome_logo.png',
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
       errorBuilder: (context, error, stackTrace) {
-        return const Icon(
+        return Icon(
           Icons.person_rounded,
-          color: primaryGreen,
+          color: Theme.of(context).colorScheme.primary,
           size: 40,
         );
       },
@@ -357,6 +322,7 @@ class ProfilePage extends ConsumerWidget {
   }
 
   Widget _buildAccountMenu(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
     final isTablet = MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet;
     final items = _buildAccountMenuItems(context, ref, isTablet: isTablet);
 
@@ -373,9 +339,9 @@ class ProfilePage extends ConsumerWidget {
                   width: itemWidth,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: colorScheme.surface,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: borderColor),
+                      border: Border.all(color: colorScheme.outlineVariant),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.03),
@@ -393,9 +359,9 @@ class ProfilePage extends ConsumerWidget {
 
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: colorScheme.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: borderColor),
+            border: Border.all(color: colorScheme.outlineVariant),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.03),
@@ -415,54 +381,45 @@ class ProfilePage extends ConsumerWidget {
     WidgetRef ref, {
     required bool isTablet,
   }) {
+    final currentThemeMode = ref.watch(themeModeProvider);
+
     return [
       ProfileMenuTile(
-        icon: Icons.person_outline_rounded,
-        title: 'Informasi Pribadi',
-        subtitle: 'Lihat dan ubah informasi akun',
+        icon: Icons.manage_accounts_outlined,
+        title: 'Informasi & Keamanan',
+        subtitle: 'Informasi pribadi dan ganti kata sandi',
         showDivider: !isTablet,
-        onTap: () {
-          context.pushNamed('personal-information');
-        },
+        onTap: () => context.pushNamed('account-security'),
       ),
       ProfileMenuTile(
-        icon: Icons.play_circle_outline_rounded,
-        title: 'Tutorial Penggunaan',
-        subtitle: 'Pelajari cara menggunakan fitur aplikasi',
+        icon: Icons.palette_outlined,
+        title: 'Preferensi Aplikasi',
+        subtitle: 'Tema tampilan: ${themeModeLabel(currentThemeMode)}',
         showDivider: !isTablet,
-        onTap: () {
-          final userId = ref.read(currentUserIdProvider);
-          final hasPlants =
-              (ref.read(plantProvider).value ?? const []).isNotEmpty;
-          TutorialController.instance.start(
-            context,
-            userId: userId,
-            hasPlants: hasPlants,
-          );
-        },
+        onTap: () => context.pushNamed('app-preferences'),
+      ),
+      ProfileMenuTile(
+        icon: Icons.notifications_outlined,
+        title: 'Notifikasi & Pengingat',
+        subtitle: 'Izin notifikasi dan jadwal perawatan',
+        showDivider: !isTablet,
+        onTap: () => context.pushNamed('notifications-reminders'),
       ),
       ProfileMenuTile(
         icon: Icons.help_outline_rounded,
-        title: 'Bantuan & FAQ',
-        subtitle: 'Temukan jawaban dan bantuan',
-        showDivider: !isTablet,
-        onTap: () {
-          context.pushNamed('help-faq');
-        },
-      ),
-      ProfileMenuTile(
-        icon: Icons.info_outline_rounded,
-        title: 'Tentang LeafItToMe',
-        subtitle: 'Informasi dan versi aplikasi',
+        title: 'Bantuan & Tentang',
+        subtitle: 'Tutorial penggunaan, FAQ, dan versi aplikasi',
         showDivider: false,
-        onTap: () {
-          context.pushNamed('about');
-        },
+        onTap: () => context.pushNamed('help-about'),
       ),
     ];
   }
 
   Widget _buildLogoutButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return SizedBox(
       width: double.infinity,
       height: 50,
@@ -473,9 +430,15 @@ class ProfilePage extends ConsumerWidget {
         icon: const Icon(Icons.logout_rounded, size: 19),
         label: const Text('Keluar'),
         style: OutlinedButton.styleFrom(
-          foregroundColor: dangerColor,
-          side: const BorderSide(color: Color(0xFFFFCDD2)),
-          backgroundColor: const Color(0xFFFFF5F5),
+          foregroundColor: colorScheme.error,
+          side: BorderSide(
+            color: isDark
+                ? colorScheme.error.withValues(alpha: 0.35)
+                : const Color(0xFFFFCDD2),
+          ),
+          backgroundColor: isDark
+              ? colorScheme.error.withValues(alpha: 0.12)
+              : const Color(0xFFFFF5F5),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -493,10 +456,11 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Text(
       title,
-      style: const TextStyle(
-        color: ProfilePage.darkGreen,
+      style: TextStyle(
+        color: colorScheme.onSurface,
         fontSize: 16,
         fontWeight: FontWeight.w700,
       ),
@@ -526,137 +490,27 @@ class _ActivityCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statsAsync = ref.watch(plantActivityStatsProvider);
+    final colorScheme = Theme.of(context).colorScheme;
     return statsAsync.when(
-      data: (stats) => _buildItems(
-        totalScans: '${stats.totalScans}',
-        diseasedScans: '${stats.diseasedScans}',
-        healthyScans: '${stats.healthyScans}',
-      ),
-      loading: () => _buildItems(
-        totalScans: '...',
-        diseasedScans: '...',
-        healthyScans: '...',
-      ),
+      data: (stats) => PlantActivityStatsRow(stats: stats),
+      loading: () => const PlantActivityStatsRow(stats: PlantActivityStats.empty),
       error: (error, stackTrace) => Column(
         children: [
-          _buildItems(totalScans: '-', diseasedScans: '-', healthyScans: '-'),
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
+          const PlantActivityStatsRow(stats: PlantActivityStats.empty),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Text(
               'Statistik aktivitas belum dapat dimuat.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: ProfilePage.secondaryText, fontSize: 12),
+              style: TextStyle(
+                color: colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
           ),
           TextButton(
             onPressed: () => ref.invalidate(plantActivityStatsProvider),
             child: const Text('Coba Lagi'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildItems({
-    required String totalScans,
-    required String diseasedScans,
-    required String healthyScans,
-  }) {
-    return SizedBox(
-      width: double.infinity,
-      child: Row(
-        children: [
-          Expanded(
-            child: _ActivityItem(
-              value: totalScans,
-              label: 'Total Tanaman',
-              color: const Color(0xFF2E7D32),
-              bgColor: const Color(0xFFF6FAF7),
-              borderColor: const Color(0xFFD8EADC),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _ActivityItem(
-              value: healthyScans,
-              label: 'Kondisi Sehat',
-              color: const Color(0xFF2E7D32),
-              bgColor: const Color(0xFFF1F9F3),
-              borderColor: const Color(0xFFC7E6CD),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _ActivityItem(
-              value: diseasedScans,
-              label: 'Perlu Perhatian',
-              color: const Color(0xFFED6C02),
-              bgColor: const Color(0xFFFFF7ED),
-              borderColor: const Color(0xFFFFDEC0),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActivityItem extends StatelessWidget {
-  const _ActivityItem({
-    required this.value,
-    required this.label,
-    required this.color,
-    this.bgColor = Colors.white,
-    this.borderColor = ProfilePage.borderColor,
-  });
-
-  final String value;
-  final String label;
-  final Color color;
-  final Color bgColor;
-  final Color borderColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: color,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: ProfilePage.darkGreen,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
           ),
         ],
       ),

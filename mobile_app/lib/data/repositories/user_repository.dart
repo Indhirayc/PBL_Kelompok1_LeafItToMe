@@ -57,4 +57,14 @@ class UserRepository {
   Future<void> sendPasswordResetEmail(String email) async {
     await _authSource.sendPasswordResetEmail(email);
   }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _authSource.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+  }
 }

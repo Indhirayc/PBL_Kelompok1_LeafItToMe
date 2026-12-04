@@ -13,15 +13,9 @@ class HistoryDetailPage extends StatelessWidget {
 
   final HistoryRecord record;
 
-  static const Color _background = Color(0xFFF8FAF5);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _secondaryText = Color(0xFF75857B);
-  static const Color _border = Color(0xFFE3EAE4);
-  static const Color _bannerGreen = Color(0xFF183E2D);
-  static const Color _healthyGreen = Color(0xFF2E7D32);
-
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final HistoryPlant? plant =
         HistoryData.plantById(record.plantId, userId: record.userId) ??
         (record.plantName != null || record.plantLocation != null
@@ -35,7 +29,7 @@ class HistoryDetailPage extends StatelessWidget {
     final HistoryDisease? disease = HistoryData.byDisease(record.diseaseName);
 
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: AppContentLayout(
         child: SafeArea(
           bottom: false,
@@ -54,9 +48,9 @@ class HistoryDetailPage extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                   children: [
-                    _buildPhotoCard(plant),
+                    _buildPhotoCard(context, plant),
                     const SizedBox(height: 16),
-                    _buildResultCard(disease),
+                    _buildResultCard(context, disease),
                     const SizedBox(height: 20),
                     AppButton(
                       key: const Key('recommendationButton'),
@@ -77,11 +71,17 @@ class HistoryDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _buildResultCard(HistoryDisease? disease) {
+  Widget _buildResultCard(BuildContext context, HistoryDisease? disease) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final bool healthy = record.isHealthy;
-    final Color statusColor = healthy
-        ? _healthyGreen
-        : (disease?.severityColor ?? const Color(0xFFD32F2F));
+    final Color rawStatusColor = healthy
+        ? colorScheme.primary
+        : (disease?.severityColor ?? colorScheme.error);
+    final Color statusColor = isDark && !healthy
+        ? Color.lerp(rawStatusColor, Colors.white, 0.25)!
+        : rawStatusColor;
     final String statusText = healthy
         ? 'Kondisi Sehat'
         : (disease?.severity ?? 'Perlu Penanganan');
@@ -89,17 +89,17 @@ class HistoryDetailPage extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Hasil Deteksi',
                 style: TextStyle(
-                  color: _secondaryText,
+                  color: colorScheme.onSurfaceVariant,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -110,10 +110,10 @@ class HistoryDetailPage extends StatelessWidget {
                   vertical: 3,
                 ),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
+                  color: statusColor.withValues(alpha: isDark ? 0.20 : 0.12),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: statusColor.withValues(alpha: 0.25),
+                    color: statusColor.withValues(alpha: isDark ? 0.35 : 0.25),
                   ),
                 ),
                 child: Text(
@@ -130,8 +130,8 @@ class HistoryDetailPage extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             record.diseaseName,
-            style: const TextStyle(
-              color: _darkGreen,
+            style: TextStyle(
+              color: colorScheme.onSurface,
               fontSize: 22,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.3,
@@ -140,8 +140,8 @@ class HistoryDetailPage extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             record.latinName,
-            style: const TextStyle(
-              color: _secondaryText,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
               fontSize: 13,
               fontStyle: FontStyle.italic,
             ),
@@ -151,7 +151,10 @@ class HistoryDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _buildPhotoCard(HistoryPlant? plant) {
+  Widget _buildPhotoCard(BuildContext context, HistoryPlant? plant) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final plantName = plant?.name ?? record.plantName ?? 'Tanaman Tomat';
     final formattedDate = formatHistoryDateTime(record.date);
 
@@ -161,7 +164,7 @@ class HistoryDetailPage extends StatelessWidget {
         height: 220,
         width: double.infinity,
         decoration: BoxDecoration(
-          color: _bannerGreen,
+          color: isDark ? colorScheme.surface : const Color(0xFF183E2D),
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
@@ -186,10 +189,10 @@ class HistoryDetailPage extends StatelessWidget {
                   child: Image.asset(
                     'assets/images/tomato_plant.png',
                     fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) => const Center(
+                    errorBuilder: (context, error, stackTrace) => Center(
                       child: Icon(
                         Icons.eco_rounded,
-                        color: Color(0xFF6FA98A),
+                        color: colorScheme.primary,
                         size: 64,
                       ),
                     ),
@@ -265,11 +268,12 @@ class HistoryDetailPage extends StatelessWidget {
     );
   }
 
-  BoxDecoration _cardDecoration() {
+  BoxDecoration _cardDecoration(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return BoxDecoration(
-      color: Colors.white,
+      color: colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: _border),
+      border: Border.all(color: colorScheme.outlineVariant),
       boxShadow: [
         BoxShadow(
           color: Colors.black.withValues(alpha: 0.03),

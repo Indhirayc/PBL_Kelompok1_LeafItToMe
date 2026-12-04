@@ -2,18 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
-import '../../../../core/widgets/app_page_header.dart';
+import '../../../../core/widgets/app_detail_app_bar.dart';
+import '../../../history/widgets/scanned_leaf_image.dart';
 
 class InspectionPlant {
   const InspectionPlant({
     required this.name,
     required this.id,
     required this.location,
+    this.imagePath,
   });
 
   final String name;
   final String id;
   final String location;
+  final String? imagePath;
 }
 
 class InspectionDraft {
@@ -41,13 +44,6 @@ class DataInspectionPage extends StatefulWidget {
 }
 
 class _DataInspectionPageState extends State<DataInspectionPage> {
-  static const Color _background = Color(0xFFFBFCF9);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _primaryGreen = Color(0xFF1F7338);
-  static const Color _secondaryText = Color(0xFF718478);
-  static const Color _border = Color(0xFFDDE5DF);
-  static const Color _plantCard = Color(0xFFE8F6E7);
-
   final TextEditingController _noteController = TextEditingController();
   DateTime _inspectionDate = DateTime.now();
 
@@ -115,24 +111,24 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppDetailAppBar(
+        title: 'Data Pemeriksaan',
+        onBack: context.pop,
+      ),
       body: AppContentLayout(
+        alignment: Alignment.topCenter,
         child: SafeArea(
-          child: Column(
-            children: [
-              AppPageHeader(
-                title: 'Data Pemeriksaan',
-                subtitle: 'Lengkapi data sebelum memindai daun.',
-                showBackButton: true,
-                onBack: context.pop,
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                       _buildPlantCard(),
                       const SizedBox(height: 22),
                       _buildDateField(),
@@ -154,8 +150,8 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
                           ),
                           label: const Text('Lanjut Pilih Foto'),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: _primaryGreen,
-                            foregroundColor: Colors.white,
+                            backgroundColor: colorScheme.primary,
+                            foregroundColor: colorScheme.onPrimary,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
@@ -171,18 +167,21 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+            ),
+          );
+        }
 
   Widget _buildPlantCard() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _plantCard,
+        color: isDark
+            ? colorScheme.primary.withValues(alpha: 0.14)
+            : const Color(0xFFE8F6E7),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -190,15 +189,30 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
           Container(
             width: 52,
             height: 52,
-            decoration: const BoxDecoration(
-              color: Color(0xFFD5EFCB),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.24)
+                  : const Color(0xFFD5EFCB),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.eco_rounded,
-              color: _primaryGreen,
-              size: 30,
-            ),
+            child: (widget.plant.imagePath != null &&
+                    widget.plant.imagePath!.trim().isNotEmpty)
+                ? ScannedLeafImage(
+                    localPath: widget.plant.imagePath,
+                    width: 52,
+                    height: 52,
+                    borderRadius: BorderRadius.circular(26),
+                    fallbackWidget: Icon(
+                      Icons.eco_rounded,
+                      color: colorScheme.primary,
+                      size: 30,
+                    ),
+                  )
+                : Icon(
+                    Icons.eco_rounded,
+                    color: colorScheme.primary,
+                    size: 30,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -207,16 +221,21 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
               children: [
                 Text(
                   widget.plant.name,
-                  style: const TextStyle(
-                    color: _darkGreen,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '${widget.plant.id}  •  ${widget.plant.location}',
-                  style: const TextStyle(color: _secondaryText, fontSize: 11),
+                  widget.plant.location.trim().isNotEmpty
+                      ? widget.plant.location.trim()
+                      : 'Lokasi belum diisi',
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
                 ),
               ],
             ),
@@ -227,20 +246,22 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
   }
 
   Widget _buildDateField() {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Tanggal pemeriksaan',
           style: TextStyle(
-            color: _darkGreen,
+            color: colorScheme.onSurface,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 8),
         Material(
-          color: Colors.white,
+          color: colorScheme.surface,
           borderRadius: BorderRadius.circular(13),
           child: InkWell(
             key: const Key('inspectionDateField'),
@@ -250,7 +271,7 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
               decoration: BoxDecoration(
-                border: Border.all(color: _border),
+                border: Border.all(color: colorScheme.outlineVariant),
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Row(
@@ -258,15 +279,15 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
                   Expanded(
                     child: Text(
                       _formatDate(_inspectionDate),
-                      style: const TextStyle(
-                        color: _secondaryText,
+                      style: TextStyle(
+                        color: colorScheme.onSurfaceVariant,
                         fontSize: 13,
                       ),
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.calendar_month_outlined,
-                    color: _primaryGreen,
+                    color: colorScheme.primary,
                     size: 20,
                   ),
                 ],
@@ -279,13 +300,15 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
   }
 
   Widget _buildNoteField() {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Catatan tambahan (opsional)',
           style: TextStyle(
-            color: _darkGreen,
+            color: colorScheme.onSurface,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -298,20 +321,27 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
           maxLines: 4,
           maxLength: 300,
           textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(color: colorScheme.onSurface, fontSize: 13),
           decoration: InputDecoration(
             hintText: 'Tuliskan kondisi tanaman',
-            hintStyle: const TextStyle(color: _secondaryText, fontSize: 12),
+            hintStyle: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: colorScheme.surface,
             contentPadding: const EdgeInsets.all(14),
-            counterStyle: const TextStyle(color: _secondaryText, fontSize: 10),
+            counterStyle: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 10,
+            ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
-              borderSide: const BorderSide(color: _border),
+              borderSide: BorderSide(color: colorScheme.outlineVariant),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
-              borderSide: const BorderSide(color: _primaryGreen, width: 1.5),
+              borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
             ),
           ),
         ),
@@ -320,23 +350,32 @@ class _DataInspectionPageState extends State<DataInspectionPage> {
   }
 
   Widget _buildInformationNotice() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF2C4),
+        color: isDark
+            ? const Color(0xFFFFD54F).withValues(alpha: 0.16)
+            : const Color(0xFFFFF2C4),
         borderRadius: BorderRadius.circular(13),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline_rounded, color: Color(0xFF94701A), size: 16),
-          SizedBox(width: 8),
+          Icon(
+            Icons.info_outline_rounded,
+            color: isDark ? const Color(0xFFFFD54F) : const Color(0xFF94701A),
+            size: 16,
+          ),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Tanggal dan catatan akan menyertai data pemeriksaan ini.',
               style: TextStyle(
-                color: Color(0xFF715815),
+                color:
+                    isDark ? const Color(0xFFFFE082) : const Color(0xFF715815),
                 fontSize: 11,
                 height: 1.4,
               ),

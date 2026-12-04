@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+import '../../../tutorial/data/tutorial_steps.dart';
+import '../../../tutorial/presentation/widgets/tutorial_target.dart';
 import '../../data/guide_data.dart';
 
 class GuideListPage extends StatefulWidget {
@@ -13,12 +16,9 @@ class GuideListPage extends StatefulWidget {
 }
 
 class _GuideListPageState extends State<GuideListPage> {
-  static const Color primaryGreen = Color(0xFF2F7D4A);
-  static const Color darkGreen = Color(0xFF183E2D);
-  static const Color backgroundColor = Color(0xFFF8FAF5);
-  static const Color secondaryText = Color(0xFF75857B);
-  static const Color borderColor = Color(0xFFE3EAE4);
-  static const Color cardGreenBg = Color(0xFFE9F4EC);
+  static const Color _bannerPrimaryGreen = Color(0xFF2F7D4A);
+  static const Color _bannerDarkGreen = Color(0xFF183E2D);
+  static const Color _bannerSecondaryText = Color(0xFF5A6D62);
 
   @override
   void initState() {
@@ -31,18 +31,21 @@ class _GuideListPageState extends State<GuideListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: backgroundColor,
+        backgroundColor: theme.scaffoldBackgroundColor,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 20,
-        title: const Text(
+        title: Text(
           'Panduan Budidaya',
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontSize: 22,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.3,
@@ -64,12 +67,12 @@ class _GuideListPageState extends State<GuideListPage> {
                 const SizedBox(height: 24),
 
                 // Section: Topik Panduan
-                const Text(
+                Text(
                   'Topik Panduan',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: darkGreen,
+                    color: colorScheme.onSurface,
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -88,16 +91,19 @@ class _GuideListPageState extends State<GuideListPage> {
   }
 
   Widget _buildFeaturedCard(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          context.goNamed('guide-detail', extra: 0);
-        },
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          width: double.infinity,
-          key: const Key('guideFeaturedCard'),
+    final colorScheme = Theme.of(context).colorScheme;
+    return TutorialTarget(
+      id: TutorialTargetId.guideFeaturedCard,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            context.goNamed('guide-detail', extra: 0);
+          },
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            width: double.infinity,
+            key: const Key('guideFeaturedCard'),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             image: const DecorationImage(
@@ -105,10 +111,12 @@ class _GuideListPageState extends State<GuideListPage> {
               fit: BoxFit.cover,
               alignment: Alignment.centerRight,
             ),
-            border: Border.all(color: primaryGreen.withValues(alpha: 0.18)),
+            border: Border.all(
+              color: colorScheme.primary.withValues(alpha: 0.18),
+            ),
             boxShadow: [
               BoxShadow(
-                color: primaryGreen.withValues(alpha: 0.08),
+                color: colorScheme.primary.withValues(alpha: 0.08),
                 blurRadius: 14,
                 offset: const Offset(0, 4),
               ),
@@ -125,7 +133,7 @@ class _GuideListPageState extends State<GuideListPage> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: primaryGreen,
+                    color: _bannerPrimaryGreen,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Text(
@@ -144,7 +152,7 @@ class _GuideListPageState extends State<GuideListPage> {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: darkGreen,
+                    color: _bannerDarkGreen,
                     height: 1.22,
                     letterSpacing: -0.2,
                   ),
@@ -154,7 +162,7 @@ class _GuideListPageState extends State<GuideListPage> {
                   'Langkah terstruktur dari pot & bibit hingga penanganan penyakit.',
                   style: TextStyle(
                     fontSize: 11.5,
-                    color: secondaryText,
+                    color: _bannerSecondaryText,
                     height: 1.35,
                   ),
                 ),
@@ -168,7 +176,7 @@ class _GuideListPageState extends State<GuideListPage> {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: primaryGreen.withValues(alpha: 0.22),
+                      color: _bannerPrimaryGreen.withValues(alpha: 0.22),
                     ),
                     boxShadow: [
                       BoxShadow(
@@ -186,14 +194,14 @@ class _GuideListPageState extends State<GuideListPage> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: primaryGreen,
+                          color: _bannerPrimaryGreen,
                         ),
                       ),
                       SizedBox(width: 4),
                       Icon(
                         Icons.arrow_forward_rounded,
                         size: 12,
-                        color: primaryGreen,
+                        color: _bannerPrimaryGreen,
                       ),
                     ],
                   ),
@@ -202,6 +210,7 @@ class _GuideListPageState extends State<GuideListPage> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -267,8 +276,20 @@ class _GuideListPageState extends State<GuideListPage> {
     required IconData iconData,
     required int initialTab,
   }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final leafColors = theme.extension<LeafThemeColors>();
+    final isDark = theme.brightness == Brightness.dark;
+    final Color accentColor = switch (initialTab) {
+      0 => leafColors?.softBlue ?? colorScheme.primary,
+      2 => leafColors?.tealAccent ?? colorScheme.secondary,
+      3 => leafColors?.warmAmber ?? colorScheme.tertiary,
+      _ => colorScheme.primary,
+    };
+    final iconBg = accentColor.withValues(alpha: isDark ? 0.18 : 0.12);
+
     return Material(
-      color: Colors.white,
+      color: colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: () {
@@ -279,14 +300,16 @@ class _GuideListPageState extends State<GuideListPage> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.025),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            border: Border.all(color: colorScheme.outlineVariant),
+            boxShadow: isDark
+                ? const []
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.025),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -299,17 +322,17 @@ class _GuideListPageState extends State<GuideListPage> {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: cardGreenBg,
+                      color: iconBg,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Center(
-                      child: Icon(iconData, color: primaryGreen, size: 22),
+                      child: Icon(iconData, color: accentColor, size: 22),
                     ),
                   ),
                   Icon(
                     Icons.arrow_forward_ios_rounded,
                     size: 13,
-                    color: secondaryText.withValues(alpha: 0.4),
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                   ),
                 ],
               ),
@@ -318,10 +341,10 @@ class _GuideListPageState extends State<GuideListPage> {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: darkGreen,
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 2),
@@ -329,9 +352,9 @@ class _GuideListPageState extends State<GuideListPage> {
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: secondaryText,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ],

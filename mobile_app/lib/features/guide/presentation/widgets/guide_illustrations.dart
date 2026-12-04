@@ -20,16 +20,22 @@ class DiseaseLeafIllustration extends StatelessWidget {
     return _ResponsiveIllustrationBanner(
       imageAssetPath: assetPath,
       overlayOpacity: 0.4,
-      fallback: _buildFallbackBanner(diseaseId),
+      fallback: _buildFallbackBanner(context),
     );
   }
 
-  Widget _buildFallbackBanner(String id) {
+  Widget _buildFallbackBanner(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFE8F5E9), Color(0xFFC8E6C9)],
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF183121), Color(0xFF1F3E2A)]
+              : const [Color(0xFFE8F5E9), Color(0xFFC8E6C9)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -39,7 +45,7 @@ class DiseaseLeafIllustration extends StatelessWidget {
         child: Icon(
           Icons.eco_rounded,
           size: 70,
-          color: const Color(0xFF2F7D4A).withValues(alpha: 0.7),
+          color: colorScheme.primary.withValues(alpha: 0.7),
         ),
       ),
     );
@@ -64,26 +70,32 @@ class ToolIllustration extends StatelessWidget {
     return _ResponsiveIllustrationBanner(
       imageAssetPath: assetPath,
       overlayOpacity: 0.35,
-      fallback: _buildFallbackToolBanner(),
+      fallback: _buildFallbackToolBanner(context),
     );
   }
 
-  Widget _buildFallbackToolBanner() {
+  Widget _buildFallbackToolBanner(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFFE8F5E9),
+        color: isDark ? const Color(0xFF183121) : const Color(0xFFE8F5E9),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFC8E6C9)),
+        border: Border.all(
+          color: isDark ? colorScheme.outlineVariant : const Color(0xFFC8E6C9),
+        ),
       ),
       child: Center(
         child: Container(
           padding: const EdgeInsets.all(20),
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: 54, color: const Color(0xFF2F7D4A)),
+          child: Icon(icon, size: 54, color: colorScheme.primary),
         ),
       ),
     );

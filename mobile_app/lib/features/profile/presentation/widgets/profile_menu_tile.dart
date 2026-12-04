@@ -20,6 +20,7 @@ class ProfileMenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final subtitleText = subtitle;
 
     return Column(
@@ -35,7 +36,7 @@ class ProfileMenuTile extends StatelessWidget {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.10),
+                    color: iconColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(icon, color: iconColor, size: 22),
@@ -47,8 +48,8 @@ class ProfileMenuTile extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
-                          color: Color(0xFF183E2D),
+                        style: TextStyle(
+                          color: colorScheme.onSurface,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -57,8 +58,8 @@ class ProfileMenuTile extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           subtitleText,
-                          style: const TextStyle(
-                            color: Color(0xFF7A8D81),
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
                             fontSize: 11,
                             height: 1.3,
                           ),
@@ -67,9 +68,9 @@ class ProfileMenuTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: Color(0xFF93A39A),
+                  color: colorScheme.onSurfaceVariant,
                   size: 23,
                 ),
               ],
@@ -77,9 +78,9 @@ class ProfileMenuTile extends StatelessWidget {
           ),
         ),
         if (showDivider)
-          const Padding(
-            padding: EdgeInsets.only(left: 70, right: 14),
-            child: Divider(height: 1, color: Color(0xFFE4EAE5)),
+          Padding(
+            padding: const EdgeInsets.only(left: 70, right: 14),
+            child: Divider(height: 1, color: colorScheme.outlineVariant),
           ),
       ],
     );

@@ -11,7 +11,7 @@ class AppPageHeader extends StatelessWidget {
     this.fallbackRoute,
     this.fallbackExtra,
     this.onBack,
-    this.backgroundColor = Colors.white,
+    this.backgroundColor,
   });
 
   final String title;
@@ -21,7 +21,7 @@ class AppPageHeader extends StatelessWidget {
   final String? fallbackRoute;
   final Object? fallbackExtra;
   final VoidCallback? onBack;
-  final Color backgroundColor;
+  final Color? backgroundColor;
 
   void _handleBack(BuildContext context) {
     final backCallback = onBack;
@@ -40,13 +40,14 @@ class AppPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titleColor = const Color(0xFF1F3826);
+    final colorScheme = Theme.of(context).colorScheme;
+    final titleColor = colorScheme.onSurface;
     final subtitleText = subtitle?.trim();
     final actionWidget = action;
 
     return Container(
       width: double.infinity,
-      color: backgroundColor,
+      color: backgroundColor ?? colorScheme.surface,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -97,8 +98,8 @@ class AppPageHeader extends StatelessWidget {
                           subtitleText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF75857B),
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
                           ),

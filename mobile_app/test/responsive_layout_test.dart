@@ -558,7 +558,10 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Profil'), findsAtLeastNWidgets(1));
       expect(find.text('Total Tanaman'), findsOneWidget);
-      expect(find.text('Informasi Pribadi'), findsOneWidget);
+      expect(find.text('Informasi & Keamanan'), findsOneWidget);
+      expect(find.text('Preferensi Aplikasi'), findsOneWidget);
+      expect(find.text('Notifikasi & Pengingat'), findsOneWidget);
+      expect(find.text('Bantuan & Tentang'), findsOneWidget);
       expect(find.byType(MainBottomNavigation), findsOneWidget);
       expect(
         contentGapAfterAppBar(
@@ -597,7 +600,7 @@ void main() {
           tester,
           find.byKey(const Key('profilePhotoAvatar')),
         ),
-        closeTo(24, 1),
+        closeTo(20, 1),
       );
 
       await tester.pumpWidget(const SizedBox.shrink());

@@ -191,6 +191,8 @@ class TutorialController {
         return '/plants';
       case 'guides':
         return '/guides';
+      case 'reminders':
+        return '/reminders';
       case 'profile':
         return '/profile';
       default:
@@ -218,13 +220,16 @@ class TutorialController {
     for (var attempt = 0; attempt < 8; attempt++) {
       if (epoch != _renderEpoch) return (rect: null, usedFallback: false);
 
-      final primaryRect = await _measureTarget(primaryId);
+      final primaryRect = await _measureTarget(primaryId, epoch);
       if (primaryRect != null) {
         return (rect: primaryRect, usedFallback: false);
       }
 
       if (step.fallbackTargetId != null) {
-        final fallbackRect = await _measureTarget(step.fallbackTargetId!);
+        final fallbackRect = await _measureTarget(
+          step.fallbackTargetId!,
+          epoch,
+        );
         if (fallbackRect != null && attempt >= 2) {
           return (rect: fallbackRect, usedFallback: true);
         }
@@ -234,7 +239,7 @@ class TutorialController {
     }
 
     if (step.fallbackTargetId != null) {
-      final fallbackRect = await _measureTarget(step.fallbackTargetId!);
+      final fallbackRect = await _measureTarget(step.fallbackTargetId!, epoch);
       if (fallbackRect != null) {
         return (rect: fallbackRect, usedFallback: true);
       }
@@ -243,7 +248,7 @@ class TutorialController {
     return (rect: null, usedFallback: true);
   }
 
-  Future<Rect?> _measureTarget(TutorialTargetId id) async {
+  Future<Rect?> _measureTarget(TutorialTargetId id, int epoch) async {
     final key = TutorialTargetRegistry.instance.activeKeyFor(id);
     final targetContext = key?.currentContext;
     if (targetContext == null || !targetContext.mounted) return null;
@@ -258,7 +263,7 @@ class TutorialController {
       // Widget tidak berada di dalam Scrollable (misalnya bottom navigation).
     }
 
-    if (!targetContext.mounted) return null;
+    if (epoch != _renderEpoch || !targetContext.mounted) return null;
     final renderObject = targetContext.findRenderObject();
     if (renderObject is! RenderBox || !renderObject.hasSize) return null;
     final offset = renderObject.localToGlobal(Offset.zero);

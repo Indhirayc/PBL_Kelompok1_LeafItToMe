@@ -12,16 +12,17 @@ class ConfidenceIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF1F7338),
+        color: colorScheme.primary,
         borderRadius: BorderRadius.circular(24),
       ),
       child: Text(
         '${isExample ? 'Contoh akurasi' : 'Akurasi'} $percentage%',
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: colorScheme.onPrimary,
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),

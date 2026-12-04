@@ -39,7 +39,7 @@ void main() {
     );
 
     expect(find.text('Rekomendasi Penanganan'), findsOneWidget);
-    expect(find.text('Langkah penanganan dan pencegahan.'), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
     expect(find.text('Bacterial Spot'), findsOneWidget);
     expect(find.text('Penanganan Awal'), findsOneWidget);
     expect(

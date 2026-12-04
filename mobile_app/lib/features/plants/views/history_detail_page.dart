@@ -40,15 +40,6 @@ class HistoryDetailPage extends StatelessWidget {
 
   final HistoryRecord record;
 
-  static const Color _backgroundColor = Color(0xFFFAFCF8);
-  static const Color _darkGreen = Color(0xFF193B28);
-  static const Color _primaryGreen = Color(0xFF2E7D45);
-  static const Color _lightGreen = Color(0xFFEAF6E7);
-  static const Color _secondaryText = Color(0xFF748079);
-  static const Color _borderColor = Color(0xFFE0E9E1);
-  static const Color _diseaseRed = Color(0xFFE94B3C);
-  static const Color _lightRed = Color(0xFFFFE8E4);
-
   bool get _isHealthy {
     final diseaseName = record.disease.toLowerCase();
 
@@ -93,10 +84,13 @@ class HistoryDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: _backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         toolbarHeight: 56,
@@ -105,17 +99,17 @@ class HistoryDetailPage extends StatelessWidget {
           onPressed: () {
             context.pop();
           },
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
         ),
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           'Detail Riwayat',
           style: TextStyle(
-            color: _darkGreen,
+            color: colorScheme.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
@@ -164,14 +158,18 @@ class _ScannedLeafPhotoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       height: 220,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFE8F0E9),
+        color: isDark ? colorScheme.surface : const Color(0xFFE8F0E9),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HistoryDetailPage._borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Stack(
         children: [
@@ -260,27 +258,36 @@ class _DetectionResultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color resultColor = isHealthy
-        ? HistoryDetailPage._primaryGreen
-        : HistoryDetailPage._diseaseRed;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final Color resultColor =
+        isHealthy ? colorScheme.primary : colorScheme.error;
+    final Color badgeBgColor = isHealthy
+        ? (isDark
+            ? colorScheme.primary.withValues(alpha: 0.18)
+            : const Color(0xFFEAF6E7))
+        : (isDark
+            ? colorScheme.error.withValues(alpha: 0.18)
+            : const Color(0xFFFFE8E4));
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HistoryDetailPage._borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Hasil Deteksi',
                   style: TextStyle(
-                    color: HistoryDetailPage._darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
@@ -292,9 +299,7 @@ class _DetectionResultCard extends StatelessWidget {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: isHealthy
-                      ? HistoryDetailPage._lightGreen
-                      : HistoryDetailPage._lightRed,
+                  color: badgeBgColor,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -335,8 +340,8 @@ class _DetectionResultCard extends StatelessWidget {
             isHealthy
                 ? 'Tidak ditemukan indikasi penyakit'
                 : record.diseaseScientificName,
-            style: const TextStyle(
-              color: HistoryDetailPage._secondaryText,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
               fontSize: 10,
             ),
           ),
@@ -353,6 +358,7 @@ class _TreatmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final List<String> treatments = isHealthy
         ? const [
             'Lanjutkan penyiraman tanaman secara teratur.',
@@ -368,17 +374,17 @@ class _TreatmentCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HistoryDetailPage._borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Saran Penanganan',
             style: TextStyle(
-              color: HistoryDetailPage._darkGreen,
+              color: colorScheme.onSurface,
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
@@ -409,6 +415,10 @@ class _TreatmentItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Padding(
       padding: EdgeInsets.only(bottom: showBottomSpacing ? 12 : 0),
       child: Row(
@@ -418,14 +428,16 @@ class _TreatmentItem extends StatelessWidget {
             width: 20,
             height: 20,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFFDCEFD9),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.18)
+                  : const Color(0xFFDCEFD9),
               shape: BoxShape.circle,
             ),
             child: Text(
               '$number',
-              style: const TextStyle(
-                color: HistoryDetailPage._primaryGreen,
+              style: TextStyle(
+                color: colorScheme.primary,
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
               ),
@@ -437,8 +449,8 @@ class _TreatmentItem extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 text,
-                style: const TextStyle(
-                  color: HistoryDetailPage._darkGreen,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 11,
                   height: 1.4,
                 ),
@@ -475,28 +487,30 @@ class _NoteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HistoryDetailPage._borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.notes_rounded,
-                color: HistoryDetailPage._primaryGreen,
+                color: colorScheme.primary,
                 size: 18,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Text(
                 'Catatan Pemeriksaan',
                 style: TextStyle(
-                  color: HistoryDetailPage._darkGreen,
+                  color: colorScheme.onSurface,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
@@ -506,8 +520,8 @@ class _NoteCard extends StatelessWidget {
           const SizedBox(height: 9),
           Text(
             note,
-            style: const TextStyle(
-              color: HistoryDetailPage._secondaryText,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
               fontSize: 11,
               height: 1.5,
             ),

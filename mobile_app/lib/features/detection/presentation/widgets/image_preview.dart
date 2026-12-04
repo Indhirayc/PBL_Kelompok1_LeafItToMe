@@ -20,12 +20,17 @@ class ImagePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
-        color: const Color(0xFF204B35),
+        color: isDark ? colorScheme.surface : const Color(0xFF204B35),
         borderRadius: BorderRadius.circular(18),
+        border: isDark ? Border.all(color: colorScheme.outlineVariant) : null,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),

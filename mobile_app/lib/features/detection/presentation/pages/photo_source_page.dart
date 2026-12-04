@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
-import '../../../../core/widgets/app_page_header.dart';
+import '../../../../core/widgets/app_detail_app_bar.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import 'data_inspection_page.dart';
 import 'photo_preview_page.dart';
@@ -22,11 +22,6 @@ class PhotoSourcePage extends StatefulWidget {
 }
 
 class _PhotoSourcePageState extends State<PhotoSourcePage> {
-  static const Color _background = Color(0xFFFBFCF9);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _secondaryText = Color(0xFF718478);
-  static const Color _lightGreen = Color(0xFFE8F6E7);
-
   String? _selectedSource;
   final ImagePicker _picker = ImagePicker();
 
@@ -85,7 +80,7 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal membuka $sourceName. Silakan coba lagi.'),
-          backgroundColor: Colors.red,
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } finally {
@@ -99,35 +94,40 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppDetailAppBar(
+        title: 'Deteksi Daun Tomat',
+        onBack: () => context.pop(),
+      ),
       body: AppContentLayout(
+        alignment: Alignment.topCenter,
         child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                  child: Column(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
                     children: [
                       const SizedBox(height: 8),
-                      const Text(
+                      Text(
                         'Pilih sumber gambar daun',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: _darkGreen,
+                          color: colorScheme.onSurface,
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 7),
-                      const Text(
+                      Text(
                         'Ambil foto langsung atau pilih dari galeri\n'
                         'untuk mulai mendeteksi penyakit.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: _secondaryText,
+                          color: colorScheme.onSurfaceVariant,
                           fontSize: 12,
                           height: 1.4,
                         ),
@@ -165,8 +165,8 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
                         Text(
                           'Membuka $_selectedSource...',
                           key: const Key('selectedPhotoSourceLabel'),
-                          style: const TextStyle(
-                            color: _darkGreen,
+                          style: TextStyle(
+                            color: colorScheme.onSurface,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -178,21 +178,10 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: const MainBottomNavigation(currentIndex: 2),
-    );
-  }
-
-  Widget _buildHeader() {
-    return AppPageHeader(
-      title: 'Deteksi Daun Tomat',
-      showBackButton: true,
-      onBack: () => context.pop(),
-    );
-  }
+            ),
+            bottomNavigationBar: const MainBottomNavigation(currentIndex: 2),
+          );
+        }
 
   Widget _buildCameraIllustration() {
     return SizedBox(
@@ -207,40 +196,46 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
   }
 
   Widget _buildPhotoTips() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: BoxDecoration(
-        color: _lightGreen,
+        color: isDark
+            ? colorScheme.primary.withValues(alpha: 0.14)
+            : const Color(0xFFE8F6E7),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Icon(
                 Icons.emoji_objects_outlined,
-                color: _darkGreen,
+                color: colorScheme.onSurface,
                 size: 18,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Text(
                 'Tips foto yang baik',
                 style: TextStyle(
-                  color: _darkGreen,
+                  color: colorScheme.onSurface,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
-          SizedBox(height: 12),
-          _PhotoTip(number: '1', text: 'Gunakan cahaya yang cukup'),
-          SizedBox(height: 8),
-          _PhotoTip(number: '2', text: 'Ambil satu daun dalam frame'),
-          SizedBox(height: 8),
-          _PhotoTip(number: '3', text: 'Pastikan gambar terlihat tajam'),
+          const SizedBox(height: 12),
+          const _PhotoTip(number: '1', text: 'Gunakan cahaya yang cukup'),
+          const SizedBox(height: 8),
+          const _PhotoTip(number: '2', text: 'Ambil satu daun dalam frame'),
+          const SizedBox(height: 8),
+          const _PhotoTip(number: '3', text: 'Pastikan gambar terlihat tajam'),
         ],
       ),
     );
@@ -263,38 +258,38 @@ class _SourceOptionCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
-  static const Color _primaryGreen = Color(0xFF1F7338);
-  static const Color _secondaryText = Color(0xFF718478);
-  static const Color _border = Color(0xFFDDE5DF);
-
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Material(
-      color: Colors.white,
+      color: colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: isSelected ? null : onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 136,
+          constraints: const BoxConstraints(minHeight: 136),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isSelected ? _primaryGreen : _border,
+              color: isSelected
+                  ? colorScheme.primary
+                  : colorScheme.outlineVariant,
               width: isSelected ? 1.5 : 1,
             ),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: _primaryGreen, size: 27),
+              Icon(icon, color: colorScheme.primary, size: 27),
               const SizedBox(height: 8),
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF183E2D),
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -303,8 +298,8 @@ class _SourceOptionCard extends StatelessWidget {
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: _secondaryText,
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
                   fontSize: 10,
                   height: 1.25,
                 ),
@@ -328,14 +323,19 @@ class _PhotoTip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tipColor = theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurfaceVariant
+        : const Color(0xFF477254);
+
     return Row(
       children: [
         SizedBox(
           width: 16,
           child: Text(
             number,
-            style: const TextStyle(
-              color: Color(0xFF477254),
+            style: TextStyle(
+              color: tipColor,
               fontSize: 11,
               fontWeight: FontWeight.w600,
             ),
@@ -345,8 +345,8 @@ class _PhotoTip extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              color: Color(0xFF477254),
+            style: TextStyle(
+              color: tipColor,
               fontSize: 11,
             ),
           ),

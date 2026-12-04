@@ -37,15 +37,20 @@ class InspectionPlantContextCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final subtitle = dateTime != null
         ? '${_formatDateTime(dateTime!)}  •  $location'
-        : (id != null && id!.isNotEmpty ? '$id  •  $location' : location);
+        : location;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFE8F6E7),
+        color: isDark
+            ? colorScheme.primary.withValues(alpha: 0.14)
+            : const Color(0xFFE8F6E7),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -53,13 +58,15 @@ class InspectionPlantContextCard extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: const BoxDecoration(
-              color: Color(0xFFD5EFCB),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.24)
+                  : const Color(0xFFD5EFCB),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.eco_rounded,
-              color: Color(0xFF1F7338),
+              color: colorScheme.primary,
               size: 23,
             ),
           ),
@@ -72,8 +79,8 @@ class InspectionPlantContextCard extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF183E2D),
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
@@ -83,8 +90,8 @@ class InspectionPlantContextCard extends StatelessWidget {
                   subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF718478),
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 10,
                   ),
                 ),

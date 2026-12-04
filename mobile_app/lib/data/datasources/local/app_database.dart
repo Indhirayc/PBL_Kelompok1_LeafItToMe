@@ -44,6 +44,7 @@ class AppDatabase {
         if (!await _columnExists(db, 'plants', 'image_path')) {
           await db.execute('ALTER TABLE plants ADD COLUMN image_path TEXT');
         }
+        await _ensureRemindersTable(db);
       },
     );
 
@@ -168,6 +169,36 @@ class AppDatabase {
       await db.execute('ALTER TABLE guides ADD COLUMN video_url TEXT');
     }
     await _seedGuides(db);
+
+    // v7 -> v8: tambah tabel reminders lokal tanpa menghapus data lama.
+    await _ensureRemindersTable(db);
+  }
+
+  Future<void> _ensureRemindersTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS reminders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        plant_id TEXT,
+        title TEXT NOT NULL,
+        description TEXT,
+        reminder_type TEXT NOT NULL,
+        scheduled_at TEXT NOT NULL,
+        repeat_type TEXT NOT NULL DEFAULT 'none',
+        custom_interval_days INTEGER,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        notification_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (plant_id) REFERENCES plants(id) ON DELETE SET NULL
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_reminders_user ON reminders (user_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_reminders_active ON reminders (user_id, is_active)',
+    );
   }
 
   Future<void> _seedGuides(DatabaseExecutor db) async {
@@ -414,6 +445,50 @@ class AppDatabase {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+  }
+
+  /// Ambil nilai konfigurasi lokal dari tabel app_meta.
+  Future<String?> getMetaValue(String key) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_meta',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  /// Simpan nilai konfigurasi lokal ke tabel app_meta.
+  Future<void> setMetaValue(String key, String value) async {
+    final db = await database;
+    await db.insert(
+      'app_meta',
+      {
+        'key': key,
+        'value': value,
+        'updated_at': _utcNow(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Ambil daftar scan milik user yang tidak terkait dengan tanaman yang sudah dihapus.
+  Future<List<ScanRecordModel>> getActiveScansForStats(String userId) async {
+    final db = await database;
+    final result = await db.rawQuery(
+      '''
+      SELECT s.*, p.name AS plant_name, p.location AS plant_location
+      FROM scans s
+      LEFT JOIN plants p ON p.id = s.plant_id AND p.user_id = s.user_id
+      WHERE s.user_id = ? AND p.deleted_at IS NULL
+      ORDER BY s.scanned_at DESC
+      ''',
+      [userId],
+    );
+    return result.map(ScanRecordModel.fromSqliteMap).toList();
   }
 
   Future<void> close() async {

@@ -11,9 +11,11 @@ import '../../features/detection/presentation/pages/detection_result_page.dart';
 import '../../features/detection/presentation/pages/photo_preview_page.dart';
 import '../../features/detection/presentation/pages/photo_source_page.dart';
 import '../../features/guide/data/guide_data.dart';
+import '../../features/guide/presentation/pages/daily_care_detail_page.dart';
 import '../../features/guide/presentation/pages/disease_detail_page.dart';
 import '../../features/guide/presentation/pages/guide_detail_page.dart';
 import '../../features/guide/presentation/pages/guide_list_page.dart';
+import '../../features/guide/presentation/pages/planting_stage_detail_page.dart';
 import '../../features/guide/presentation/pages/tool_detail_page.dart';
 import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/plants/views/add_plant_page.dart';
@@ -21,9 +23,18 @@ import '../../features/plants/views/edit_plant_page.dart';
 import '../../features/plants/views/plant_detail_page.dart';
 import '../../features/plants/views/plant_list_page.dart';
 import '../../features/profile/presentation/pages/about_page.dart';
+import '../../features/profile/presentation/pages/account_security_page.dart';
+import '../../features/profile/presentation/pages/app_preferences_page.dart';
+import '../../features/profile/presentation/pages/change_password_page.dart';
+import '../../features/profile/presentation/pages/help_and_about_page.dart';
 import '../../features/profile/presentation/pages/help_faq_page.dart';
 import '../../features/profile/presentation/pages/personal_information_page.dart';
 import '../../features/profile/presentation/pages/profile_page.dart';
+import '../../features/reminders/models/plant_reminder.dart';
+import '../../features/reminders/views/notification_settings_page.dart';
+import '../../features/reminders/views/notifications_and_reminders_page.dart';
+import '../../features/reminders/views/reminder_form_page.dart';
+import '../../features/reminders/views/reminders_page.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
 import '../../features/history/data/history_data.dart' as history_data;
 import '../../features/history/views/treatment_recommendation_page.dart';
@@ -41,12 +52,14 @@ abstract final class AppRouter {
   };
 
   static final GoRouter router = GoRouter(
-    initialLocation: '/onboarding',
+    initialLocation: '/splash',
     redirect: (context, state) {
-      if (Firebase.apps.isEmpty) return null;
+      final location = state.matchedLocation;
+      if (Firebase.apps.isEmpty) {
+        return _publicRoutes.contains(location) ? null : '/splash';
+      }
 
       final isLoggedIn = FirebaseAuth.instance.currentUser != null;
-      final location = state.matchedLocation;
 
       if (!isLoggedIn && !_publicRoutes.contains(location)) {
         return '/login';
@@ -148,6 +161,28 @@ abstract final class AppRouter {
           }
 
           return DiseaseDetailPage(disease: disease);
+        },
+      ),
+      GoRoute(
+        path: '/guides/planting-stage-detail',
+        name: 'planting-stage-detail',
+        builder: (context, state) {
+          final stage = state.extra;
+          if (stage is! PlantingStageModel) {
+            return const GuideDetailPage(initialTabIndex: 1);
+          }
+          return PlantingStageDetailPage(stage: stage);
+        },
+      ),
+      GoRoute(
+        path: '/guides/daily-care-detail',
+        name: 'daily-care-detail',
+        builder: (context, state) {
+          final care = state.extra;
+          if (care is! DailyCareModel) {
+            return const GuideDetailPage(initialTabIndex: 2);
+          }
+          return DailyCareDetailPage(care: care);
         },
       ),
 
@@ -335,11 +370,41 @@ abstract final class AppRouter {
 
       // Profile
       GoRoute(
+        path: '/account-security',
+        name: 'account-security',
+        builder: (context, state) => const AccountSecurityPage(),
+      ),
+      GoRoute(
+        path: '/app-preferences',
+        name: 'app-preferences',
+        builder: (context, state) => const AppPreferencesPage(),
+      ),
+      GoRoute(
+        path: '/notifications-reminders',
+        name: 'notifications-reminders',
+        builder: (context, state) => const NotificationsAndRemindersPage(),
+      ),
+      GoRoute(
+        path: '/help-about',
+        name: 'help-about',
+        builder: (context, state) => const HelpAndAboutPage(),
+      ),
+      GoRoute(
         path: '/personal-information',
         name: 'personal-information',
         builder: (context, state) {
           return const PersonalInformationPage();
         },
+      ),
+      GoRoute(
+        path: '/change-password',
+        name: 'change-password',
+        builder: (context, state) => const ChangePasswordPage(),
+      ),
+      GoRoute(
+        path: '/notification-settings',
+        name: 'notification-settings',
+        builder: (context, state) => const NotificationSettingsPage(),
       ),
       GoRoute(
         path: '/help-faq',
@@ -362,6 +427,28 @@ abstract final class AppRouter {
             plant: selectedPlant is history_data.HistoryPlant
                 ? selectedPlant
                 : null,
+          );
+        },
+      ),
+
+      // Reminders
+      GoRoute(
+        path: '/reminders',
+        name: 'reminders',
+        builder: (context, state) => const RemindersPage(),
+      ),
+      GoRoute(
+        path: '/reminders/add',
+        name: 'add-reminder',
+        builder: (context, state) => const ReminderFormPage(),
+      ),
+      GoRoute(
+        path: '/reminders/edit',
+        name: 'edit-reminder',
+        builder: (context, state) {
+          final reminder = state.extra;
+          return ReminderFormPage(
+            reminder: reminder is PlantReminder ? reminder : null,
           );
         },
       ),

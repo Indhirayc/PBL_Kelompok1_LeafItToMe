@@ -6,8 +6,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_page_header.dart';
+import '../../../../core/widgets/app_detail_app_bar.dart';
 import '../../../../core/utils/disease_label_mapper.dart';
+import '../../../../core/utils/scan_photo_storage.dart';
 import '../../../../core/providers/database_providers.dart';
 import '../../../../data/models/scan_record_model.dart';
 import 'photo_preview_page.dart';
@@ -26,12 +27,6 @@ class DetectionResultPage extends ConsumerStatefulWidget {
 }
 
 class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
-  static const Color _background = Color(0xFFFBFCF9);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _secondaryText = Color(0xFF718478);
-  static const Color _border = Color(0xFFE4EBE5);
-  static const Color _paleGreen = Color(0xFFEEF6E8);
-
   HistoryRecord? _detectionRecord;
 
   bool get _hasPrediction => widget.selection.predictionResult != null;
@@ -89,6 +84,38 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
 
     try {
       final draft = widget.selection.draft;
+      final rawPath = widget.selection.imageFile?.path ?? '';
+      final persistedPath = rawPath.isEmpty
+          ? ''
+          : await ScanPhotoStorage.persistIfNeeded(
+              rawPath,
+              scanId: record.id,
+            );
+      if (persistedPath.isNotEmpty && persistedPath != record.photoAssetPath) {
+        final updatedRecord = HistoryRecord(
+          id: record.id,
+          plantId: record.plantId,
+          diseaseName: record.diseaseName,
+          latinName: record.latinName,
+          date: record.date,
+          accuracy: record.accuracy,
+          isHealthy: record.isHealthy,
+          note: record.note,
+          isSynced: record.isSynced,
+          plantName: record.plantName,
+          plantLocation: record.plantLocation,
+          userId: record.userId,
+          photoAssetPath: persistedPath,
+          cloudImageUrl: record.cloudImageUrl,
+          photoSource: record.photoSource,
+        );
+        final idx = HistoryData.records.indexWhere((r) => r.id == record.id);
+        if (idx != -1) {
+          HistoryData.records[idx] = updatedRecord;
+        }
+        _detectionRecord = updatedRecord;
+      }
+
       await ref
           .read(scanRepositoryProvider)
           .saveScanResult(
@@ -97,7 +124,7 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
               userId: record.userId,
               diseaseName: DiseaseLabelMapper.canonicalName(prediction.label),
               confidence: prediction.confidence,
-              localImagePath: widget.selection.imageFile?.path ?? '',
+              localImagePath: persistedPath,
               notes: draft.note.isEmpty ? null : draft.note,
               scannedAt: draft.inspectionDate,
               isSynced: false,
@@ -109,6 +136,7 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
       if (mounted) {
         ref.invalidate(plantScanHistoryProvider(draft.plant.id));
         ref.invalidate(plantProvider);
+        ref.invalidate(plantActivityStatsProvider);
       }
     } catch (_) {
       // Offline atau penyimpanan belum siap: riwayat sesi tetap tersedia.
@@ -126,17 +154,22 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
 
     final isHealthyClass = DiseaseLabelMapper.isHealthy(diseaseLabel);
 
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppDetailAppBar(
+        title: 'Hasil Deteksi',
+        onBack: () => context.pop(),
+      ),
       body: AppContentLayout(
+        alignment: Alignment.topCenter,
         child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(context),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  child: Column(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
                     children: [
                       _buildResultPhoto(),
                       const SizedBox(height: 20),
@@ -159,12 +192,12 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'Prediksi diproses secara lokal. Hasil merupakan '
                         'estimasi model, bukan diagnosis profesional.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: _secondaryText,
+                          color: colorScheme.onSurfaceVariant,
                           fontSize: 10,
                           height: 1.5,
                         ),
@@ -173,51 +206,55 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+            ),
+          );
+        }
 
   /// Halaman pengaman jika hasil model belum tersedia.
   Widget _buildMissingPredictionPage(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppDetailAppBar(
+        title: 'Hasil Deteksi',
+        onBack: () => context.pop(),
+      ),
       body: AppContentLayout(
         child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(context),
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
+          top: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.warning_amber_rounded,
                           size: 56,
-                          color: Color(0xFFB7791F),
+                          color: isDark
+                              ? const Color(0xFFFFB74D)
+                              : const Color(0xFFB7791F),
                         ),
                         const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           'Hasil prediksi belum tersedia',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: _darkGreen,
+                            color: colorScheme.onSurface,
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'Silakan kembali dan jalankan deteksi '
                           'pada gambar daun tomat terlebih dahulu.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: _secondaryText,
+                            color: colorScheme.onSurfaceVariant,
                             fontSize: 13,
                             height: 1.5,
                           ),
@@ -232,20 +269,9 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return AppPageHeader(
-      title: 'Hasil Deteksi',
-      showBackButton: true,
-      onBack: () => context.pop(),
-    );
-  }
+            ),
+          );
+        }
 
   Widget _buildResultPhoto() {
     final imageFile = widget.selection.imageFile;
@@ -275,35 +301,46 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
   }
 
   Widget _buildImageError() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       height: 280,
       width: double.infinity,
-      color: _paleGreen,
+      color: isDark ? colorScheme.surface : const Color(0xFFEEF6E8),
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.broken_image_outlined,
         size: 48,
-        color: _secondaryText,
+        color: colorScheme.onSurfaceVariant,
       ),
     );
   }
 
   Widget _buildDiseaseCard(String diseaseName, bool isHealthy) {
     final displayName = _getDisplayName(diseaseName);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
-    final statusColor = isHealthy
-        ? const Color(0xFF2F7D46)
-        : const Color(0xFFB94135);
+    final statusColor = isHealthy ? colorScheme.primary : colorScheme.error;
 
-    final statusBackground = isHealthy ? _paleGreen : const Color(0xFFFFE6E2);
+    final statusBackground = isHealthy
+        ? (isDark
+            ? colorScheme.primary.withValues(alpha: 0.2)
+            : const Color(0xFFEEF6E8))
+        : (isDark
+            ? colorScheme.error.withValues(alpha: 0.2)
+            : const Color(0xFFFFE6E2));
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: _border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -339,8 +376,8 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
           const SizedBox(height: 12),
           Text(
             displayName,
-            style: const TextStyle(
-              color: _darkGreen,
+            style: TextStyle(
+              color: colorScheme.onSurface,
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
@@ -350,16 +387,18 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: _paleGreen,
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.14)
+                  : const Color(0xFFEEF6E8),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Catatan Model',
                   style: TextStyle(
-                    color: _darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -396,18 +435,23 @@ class _SymptomItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final itemColor = theme.brightness == Brightness.dark
+        ? theme.colorScheme.onSurfaceVariant
+        : const Color(0xFF477254);
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           '• ',
-          style: TextStyle(color: Color(0xFF477254), fontSize: 11),
+          style: TextStyle(color: itemColor, fontSize: 11),
         ),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              color: Color(0xFF477254),
+            style: TextStyle(
+              color: itemColor,
               fontSize: 10,
               height: 1.4,
             ),

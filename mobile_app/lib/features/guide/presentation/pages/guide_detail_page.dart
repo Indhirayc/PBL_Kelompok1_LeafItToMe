@@ -90,6 +90,17 @@ class _GuideDetailPageState extends State<GuideDetailPage>
   }
 
   @override
+  void didUpdateWidget(covariant GuideDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTabIndex != widget.initialTabIndex) {
+      final targetIndex = widget.initialTabIndex.clamp(0, 3);
+      if (_tabController.index != targetIndex) {
+        _tabController.animateTo(targetIndex);
+      }
+    }
+  }
+
+  @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
@@ -97,18 +108,21 @@ class _GuideDetailPageState extends State<GuideDetailPage>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: GuideDetailPage.backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         toolbarHeight: 56,
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           tooltip: 'Kembali',
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
           onPressed: () {
@@ -119,10 +133,10 @@ class _GuideDetailPageState extends State<GuideDetailPage>
             }
           },
         ),
-        title: const Text(
+        title: Text(
           'Panduan Menanam Tomat',
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
@@ -132,9 +146,9 @@ class _GuideDetailPageState extends State<GuideDetailPage>
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(46),
           child: Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: GuideDetailPage.borderColor),
+                bottom: BorderSide(color: colorScheme.outlineVariant),
               ),
             ),
             child: TabBar(
@@ -143,9 +157,9 @@ class _GuideDetailPageState extends State<GuideDetailPage>
               tabAlignment: TabAlignment.start,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-              labelColor: GuideDetailPage.primaryGreen,
-              unselectedLabelColor: GuideDetailPage.secondaryText,
-              indicatorColor: GuideDetailPage.primaryGreen,
+              labelColor: colorScheme.primary,
+              unselectedLabelColor: colorScheme.onSurfaceVariant,
+              indicatorColor: colorScheme.primary,
               indicatorWeight: 2.5,
               labelStyle: const TextStyle(
                 fontWeight: FontWeight.w700,
@@ -184,6 +198,18 @@ class _GuideDetailPageState extends State<GuideDetailPage>
   // --- TAB 1: ALAT DAN BAHAN ---
   Widget _buildToolsAndMaterialsTab() {
     final tools = GuideData.tools;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final greenBadgeBg = isDark
+        ? colorScheme.primary.withValues(alpha: 0.2)
+        : GuideDetailPage.accentGreen;
+    final optionalBadgeBg = isDark
+        ? const Color(0xFFFFB74D).withValues(alpha: 0.2)
+        : const Color(0xFFFFF3E0);
+    final optionalBadgeText = isDark
+        ? const Color(0xFFFFB74D)
+        : const Color(0xFFE65100);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -197,7 +223,7 @@ class _GuideDetailPageState extends State<GuideDetailPage>
           (tool) => Padding(
             padding: const EdgeInsets.only(bottom: 10.0),
             child: Material(
-              color: Colors.white,
+              color: colorScheme.surface,
               borderRadius: BorderRadius.circular(14),
               child: InkWell(
                 onTap: () {
@@ -208,14 +234,16 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: GuideDetailPage.borderColor),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    border: Border.all(color: colorScheme.outlineVariant),
+                    boxShadow: isDark
+                        ? const []
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.02),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                   ),
                   child: Row(
                     children: [
@@ -224,7 +252,7 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                         height: 42,
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
-                          color: GuideDetailPage.accentGreen,
+                          color: greenBadgeBg,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: tool.imageAssetPath != null &&
@@ -237,13 +265,13 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                                 errorBuilder: (context, error, stackTrace) =>
                                     Icon(
                                   tool.icon,
-                                  color: GuideDetailPage.primaryGreen,
+                                  color: colorScheme.primary,
                                   size: 20,
                                 ),
                               )
                             : Icon(
                                 tool.icon,
-                                color: GuideDetailPage.primaryGreen,
+                                color: colorScheme.primary,
                                 size: 20,
                               ),
                       ),
@@ -254,18 +282,18 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                           children: [
                             Text(
                               tool.name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: GuideDetailPage.darkGreen,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               tool.shortDescription,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: GuideDetailPage.secondaryText,
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -279,8 +307,8 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                         ),
                         decoration: BoxDecoration(
                           color: tool.tag == 'Wajib'
-                              ? GuideDetailPage.accentGreen
-                              : const Color(0xFFFFF3E0),
+                              ? greenBadgeBg
+                              : optionalBadgeBg,
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -289,15 +317,15 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: tool.tag == 'Wajib'
-                                ? GuideDetailPage.primaryGreen
-                                : const Color(0xFFE65100),
+                                ? colorScheme.primary
+                                : optionalBadgeText,
                           ),
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
-                        color: GuideDetailPage.secondaryText,
+                        color: colorScheme.onSurfaceVariant,
                         size: 18,
                       ),
                     ],
@@ -314,11 +342,17 @@ class _GuideDetailPageState extends State<GuideDetailPage>
   // --- TAB 2: CARA MENANAM ---
   Widget _buildPlantingVideoLink() {
     if (_plantingVideoUrl == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final badgeBg = isDark
+        ? colorScheme.primary.withValues(alpha: 0.2)
+        : GuideDetailPage.accentGreen;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           onTap: _openPlantingVideo,
@@ -327,14 +361,16 @@ class _GuideDetailPageState extends State<GuideDetailPage>
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: GuideDetailPage.borderColor),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(color: colorScheme.outlineVariant),
+              boxShadow: isDark
+                  ? const []
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.02),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
             ),
             child: Row(
               children: [
@@ -342,17 +378,17 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: GuideDetailPage.accentGreen,
+                    color: badgeBg,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.play_circle_outline_rounded,
-                    color: GuideDetailPage.primaryGreen,
+                    color: colorScheme.primary,
                     size: 22,
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -361,23 +397,23 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: GuideDetailPage.darkGreen,
+                          color: colorScheme.onSurface,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
                         'Buka video panduan menanam tomat',
                         style: TextStyle(
                           fontSize: 12,
-                          color: GuideDetailPage.secondaryText,
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.open_in_new_rounded,
-                  color: GuideDetailPage.secondaryText,
+                  color: colorScheme.onSurfaceVariant,
                   size: 18,
                 ),
               ],
@@ -389,102 +425,90 @@ class _GuideDetailPageState extends State<GuideDetailPage>
   }
 
   Widget _buildPlantingStepsTab() {
-    final steps = [
-      {
-        'step': '1',
-        'title': 'Siapkan Media Tanam',
-        'desc': 'Campurkan tanah humus/topsoil, kompos matang, dan sekam bakar (perbandingan 1:1:1). Masukkan ke dalam pot berdiameter minimal 30–40 cm dengan lubang drainase baik.',
-      },
-      {
-        'step': '2',
-        'title': 'Tanam Benih atau Bibit',
-        'desc': 'Buat lubang tanam sedalam 1–2 cm di bagian tengah media. Letakkan benih atau pindahkan bibit muda perlahan tanpa merusak perakarannya.',
-      },
-      {
-        'step': '3',
-        'title': 'Siram Perlahan',
-        'desc': 'Semprotkan air secara merata dengan sprayer halus agar media lembap tanpa memadatkan atau menggeser posisi bibit.',
-      },
-      {
-        'step': '4',
-        'title': 'Pencahayaan & Penempatan',
-        'desc': 'Letakkan pot di tempat teduh selama 2–3 hari pertama, kemudian pindahkan ke area yang menerima 6–8 jam sinar matahari penuh harian.',
-      },
-    ];
+    final stages = GuideData.plantingStages;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
       children: [
         _buildSectionHeader(
           'Tahapan Menanam',
-          'Ikuti urutan langkah ini untuk menumbuhkan tanaman tomat yang kokoh.',
+          'Pilih tahapan untuk melihat langkah kerja, tips, dan perlengkapan yang dibutuhkan.',
         ),
         const SizedBox(height: 16),
         _buildPlantingVideoLink(),
-        ...steps.map(
-          (step) => Padding(
+        ...stages.map(
+          (stage) => Padding(
             padding: const EdgeInsets.only(bottom: 12.0),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
+            child: Material(
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                key: Key('plantingStage_${stage.id}'),
+                onTap: () =>
+                    context.pushNamed('planting-stage-detail', extra: stage),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: GuideDetailPage.borderColor),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: colorScheme.outlineVariant),
                   ),
-                ],
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: const BoxDecoration(
-                      color: GuideDetailPage.primaryGreen,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: Text(
-                        step['step'] as String,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${stage.stepNumber}',
+                            style: TextStyle(
+                              color: colorScheme.onPrimary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          step['title'] as String,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: GuideDetailPage.darkGreen,
-                          ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              stage.title,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              stage.shortDescription,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          step['desc'] as String,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: GuideDetailPage.secondaryText,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: colorScheme.onSurfaceVariant,
+                        size: 20,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -495,123 +519,117 @@ class _GuideDetailPageState extends State<GuideDetailPage>
 
   // --- TAB 3: PERAWATAN HARIAN ---
   Widget _buildDailyCareTab() {
-    final cares = [
-      {
-        'title': 'Cek Kelembapan Media',
-        'subtitle': 'Pagi • 06:30 - 08:00',
-        'desc': 'Tekan tanah sedalam 2 cm. Jika mulai kering, lakukan penyiraman secukupnya.',
-        'icon': Icons.wb_sunny_outlined,
-      },
-      {
-        'title': 'Penyiraman Pangkal Batang',
-        'subtitle': '1x sehari',
-        'desc': 'Siram langsung ke media tanah di sekitar pangkal tanaman, hindari membasahi daun.',
-        'icon': Icons.water_drop_outlined,
-      },
-      {
-        'title': 'Pemangkasan Tunas Air (Wiwil)',
-        'subtitle': 'Secara berkala',
-        'desc': 'Buang tunas air di ketiak daun agar nutrisi terfokus pada batang utama dan pembungaan.',
-        'icon': Icons.content_cut_outlined,
-      },
-      {
-        'title': 'Pemasangan Tiang Ajir',
-        'subtitle': 'Minggu ke-3',
-        'desc': 'Ikat batang tomat dengan tali rami longgar ke bambu ajir agar tidak rebah saat berbuah.',
-        'icon': Icons.straighten_outlined,
-      },
-    ];
+    final cares = GuideData.dailyCares;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final badgeBg = isDark
+        ? colorScheme.primary.withValues(alpha: 0.2)
+        : GuideDetailPage.accentGreen;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
       children: [
         _buildSectionHeader(
           'Perawatan Rutin',
-          'Aktivitas berkala untuk menjaga kesuburan dan daya tahan tanaman.',
+          'Pilih kategori perawatan untuk melihat tujuan, langkah kerja, dan hal yang harus dihindari.',
         ),
         const SizedBox(height: 16),
         ...cares.map(
-          (c) => Padding(
+          (care) => Padding(
             padding: const EdgeInsets.only(bottom: 10.0),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
+            child: Material(
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                key: Key('dailyCare_${care.id}'),
+                onTap: () =>
+                    context.pushNamed('daily-care-detail', extra: care),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: GuideDetailPage.borderColor),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: colorScheme.outlineVariant),
                   ),
-                ],
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: GuideDetailPage.accentGreen,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      c['icon'] as IconData,
-                      color: GuideDetailPage.primaryGreen,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          c['title'] as String,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: GuideDetailPage.darkGreen,
-                          ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          c['desc'] as String,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: GuideDetailPage.secondaryText,
-                            height: 1.35,
-                          ),
+                        child: Icon(
+                          care.icon,
+                          color: colorScheme.primary,
+                          size: 20,
                         ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: GuideDetailPage.backgroundColor,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: GuideDetailPage.borderColor,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              care.title,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.onSurface,
+                              ),
                             ),
-                          ),
-                          child: Text(
-                            c['subtitle'] as String,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: GuideDetailPage.secondaryText,
+                            const SizedBox(height: 3),
+                            Text(
+                              care.description,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant,
+                                height: 1.35,
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.scaffoldBackgroundColor,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: colorScheme.outlineVariant,
+                                ),
+                              ),
+                              child: Text(
+                                care.subtitle,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          color: colorScheme.onSurfaceVariant,
+                          size: 18,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -623,6 +641,9 @@ class _GuideDetailPageState extends State<GuideDetailPage>
   // --- TAB 4: CEGAH PENYAKIT ---
   Widget _buildDiseasePreventionTab() {
     final diseases = GuideData.diseases;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -638,7 +659,7 @@ class _GuideDetailPageState extends State<GuideDetailPage>
           (disease) => Padding(
             padding: const EdgeInsets.only(bottom: 10.0),
             child: Material(
-              color: Colors.white,
+              color: colorScheme.surface,
               borderRadius: BorderRadius.circular(14),
               child: InkWell(
                 onTap: () {
@@ -649,14 +670,16 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: GuideDetailPage.borderColor),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    border: Border.all(color: colorScheme.outlineVariant),
+                    boxShadow: isDark
+                        ? const []
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.02),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -666,7 +689,9 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                         height: 40,
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
-                          color: disease.severityColor.withValues(alpha: 0.1),
+                          color: disease.severityColor.withValues(
+                            alpha: isDark ? 0.2 : 0.1,
+                          ),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: disease.imageAssetPath.isNotEmpty
@@ -695,27 +720,27 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                           children: [
                             Text(
                               disease.name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: GuideDetailPage.darkGreen,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               disease.shortDescription,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: GuideDetailPage.secondaryText,
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
-                        color: GuideDetailPage.secondaryText,
+                        color: colorScheme.onSurfaceVariant,
                         size: 18,
                       ),
                     ],
@@ -730,24 +755,25 @@ class _GuideDetailPageState extends State<GuideDetailPage>
   }
 
   Widget _buildSectionHeader(String title, String subtitle) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: GuideDetailPage.darkGreen,
+            color: colorScheme.onSurface,
             letterSpacing: -0.2,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
-            color: GuideDetailPage.secondaryText,
+            color: colorScheme.onSurfaceVariant,
             height: 1.35,
           ),
         ),

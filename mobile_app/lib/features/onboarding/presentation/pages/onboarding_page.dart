@@ -25,9 +25,7 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  static const Color _background = Color(0xFFFBFCF6);
   static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _secondaryText = Color(0xFF75857B);
   static const Color _primaryGreen = Color(0xFF2F7D4A);
   static const Color _accentGreen = Color(0xFFE8F5E9);
   static const Color _border = Color(0xFFE3EAE4);
@@ -70,7 +68,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     if (!mounted) return;
 
     if (harusDilewati) {
-      _goToSplash();
+      _navigateAfterOnboarding();
       return;
     }
 
@@ -86,8 +84,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
     }
   }
 
-  void _goToSplash() {
-    context.goNamed('splash');
+  void _navigateAfterOnboarding() {
+    context.goNamed(_sudahLogin() ? 'home' : 'login');
   }
 
   Future<void> _finish() async {
@@ -106,7 +104,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       return;
     }
 
-    _goToSplash();
+    _navigateAfterOnboarding();
   }
 
   void _next() {
@@ -126,7 +124,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -160,6 +158,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Widget _buildTopBar() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 12, 0),
       child: SizedBox(
@@ -169,21 +170,23 @@ class _OnboardingPageState extends State<OnboardingPage> {
             Container(
               width: 32,
               height: 32,
-              decoration: const BoxDecoration(
-                color: _accentGreen,
+              decoration: BoxDecoration(
+                color: isDark
+                    ? colorScheme.primary.withValues(alpha: 0.2)
+                    : _accentGreen,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.eco_rounded,
                 size: 18,
-                color: _primaryGreen,
+                color: colorScheme.primary,
               ),
             ),
             const SizedBox(width: 9),
-            const Text(
+            Text(
               'LeafItToMe',
               style: TextStyle(
-                color: _darkGreen,
+                color: colorScheme.onSurface,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.2,
@@ -199,7 +202,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   key: const Key('onboardingSkipButton'),
                   onPressed: () => unawaited(_finish()),
                   style: TextButton.styleFrom(
-                    foregroundColor: _secondaryText,
+                    foregroundColor: colorScheme.onSurfaceVariant,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     minimumSize: const Size(0, 36),
                     shape: RoundedRectangleBorder(
@@ -245,7 +248,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   slide.title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: _darkGreen,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontSize: isTablet ? 28 : 25,
                     fontWeight: FontWeight.w700,
                     height: 1.22,
@@ -258,8 +261,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   child: Text(
                     slide.description,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: _secondaryText,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 15,
                       height: 1.55,
                     ),
@@ -333,11 +336,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Widget _buildHeroChip(Widget child, {double size = 44}) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _border),
         boxShadow: <BoxShadow>[
@@ -398,14 +402,25 @@ class _OnboardingBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final circleColor = isDark
+        ? theme.colorScheme.primary.withValues(alpha: 0.12)
+        : const Color(0xFFE8F5E9);
+
     return IgnorePointer(
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: <Color>[Color(0xFFFBFCF6), Color(0xFFF4F8F1)],
+                colors: isDark
+                    ? <Color>[
+                        theme.scaffoldBackgroundColor,
+                        const Color(0xFF152019),
+                      ]
+                    : const <Color>[Color(0xFFFBFCF6), Color(0xFFF4F8F1)],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
@@ -414,22 +429,22 @@ class _OnboardingBackdrop extends StatelessWidget {
           Positioned(
             top: -80,
             left: -70,
-            child: _circle(200, const Color(0xFFE8F5E9), 0.85),
+            child: _circle(200, circleColor, isDark ? 0.5 : 0.85),
           ),
           Positioned(
             top: 140,
             right: -50,
-            child: _circle(130, const Color(0xFFDCEDDD), 0.6),
+            child: _circle(130, circleColor, isDark ? 0.4 : 0.6),
           ),
           Positioned(
             bottom: 90,
             left: -50,
-            child: _circle(150, const Color(0xFFE9F4EC), 0.8),
+            child: _circle(150, circleColor, isDark ? 0.5 : 0.8),
           ),
           Positioned(
             bottom: -70,
             right: -40,
-            child: _circle(180, const Color(0xFFE3F1E6), 0.7),
+            child: _circle(180, circleColor, isDark ? 0.45 : 0.7),
           ),
           Positioned(
             top: 96,

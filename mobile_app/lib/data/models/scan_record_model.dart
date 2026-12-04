@@ -96,6 +96,7 @@ class ScanRecordModel {
   }
 
   ScanRecordModel copyWith({
+    String? localImagePath,
     String? cloudImageUrl,
     String? notes,
     bool? isSynced,
@@ -111,7 +112,7 @@ class ScanRecordModel {
       plantLocation: plantLocation ?? this.plantLocation,
       diseaseName: diseaseName,
       confidence: confidence,
-      localImagePath: localImagePath,
+      localImagePath: localImagePath ?? this.localImagePath,
       cloudImageUrl: cloudImageUrl ?? this.cloudImageUrl,
       notes: notes ?? this.notes,
       scannedAt: scannedAt,
