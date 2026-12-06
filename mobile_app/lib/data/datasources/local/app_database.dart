@@ -617,6 +617,16 @@ class AppDatabase {
     );
   }
 
+  /// Hapus satu kunci konfigurasi lokal dari tabel app_meta.
+  Future<void> deleteMetaValue(String key) async {
+    final db = await database;
+    await db.delete(
+      'app_meta',
+      where: 'key = ?',
+      whereArgs: [key],
+    );
+  }
+
   /// Ambil daftar scan milik user yang tidak terkait dengan tanaman yang sudah dihapus.
   Future<List<ScanRecordModel>> getActiveScansForStats(String userId) async {
     final db = await database;
@@ -729,6 +739,32 @@ class AppDatabase {
     return db.update(
       'plants',
       {'sync_status': 'synced'},
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [plantId, userId],
+    );
+  }
+
+  Future<List<Map<String, Object?>>> getSyncedPlantsForUser(
+    String userId,
+  ) async {
+    final db = await database;
+    return db.query(
+      'plants',
+      columns: ['id', 'image_path', 'sync_status'],
+      where: 'user_id = ? AND deleted_at IS NULL AND sync_status = ?',
+      whereArgs: [userId, 'synced'],
+    );
+  }
+
+  Future<int> updatePlantImagePath(
+    String plantId,
+    String userId,
+    String imagePath,
+  ) async {
+    final db = await database;
+    return db.update(
+      'plants',
+      {'image_path': imagePath, 'updated_at': _utcNow()},
       where: 'id = ? AND user_id = ?',
       whereArgs: [plantId, userId],
     );

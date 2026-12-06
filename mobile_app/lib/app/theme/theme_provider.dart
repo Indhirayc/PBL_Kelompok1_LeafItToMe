@@ -72,6 +72,13 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
 
   @override
   ThemeMode build() {
+    ref.listen<String>(currentUserIdProvider, (previous, next) {
+      if (previous != null &&
+          previous != 'user-local' &&
+          next == 'user-local') {
+        unawaited(resetToDefault());
+      }
+    });
     if (!_preloaded) {
       unawaited(_loadSavedTheme());
     }
@@ -105,6 +112,19 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
       await ref
           .read(databaseProvider)
           .setMetaValue(kThemeModeMetaKey, serializeThemeMode(mode));
+    } catch (_) {
+      // Tetap pertahankan state di memori bila DB tidak tersedia di test.
+    }
+  }
+
+  /// Mengembalikan tema ke Light Mode default dan menghapus preferensi tersimpan.
+  Future<void> resetToDefault() async {
+    initialMode = ThemeMode.light;
+    _preloaded = true;
+    state = ThemeMode.light;
+    unawaited(_syncToNative(ThemeMode.light));
+    try {
+      await ref.read(databaseProvider).deleteMetaValue(kThemeModeMetaKey);
     } catch (_) {
       // Tetap pertahankan state di memori bila DB tidak tersedia di test.
     }
