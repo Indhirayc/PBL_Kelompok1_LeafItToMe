@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../errors/exceptions.dart';
@@ -28,11 +31,46 @@ abstract final class AuthErrorMapper {
       return 'Terjadi kesalahan pada layanan autentikasi. Silakan coba lagi.';
     }
 
+    if (error is DioException) {
+      final response = error.response;
+      if (response != null) {
+        final msg = _extractDioResponseMessage(response.data);
+        return _fromServerException(
+          ServerException(
+            msg ?? 'Server returned an error response.',
+            statusCode: response.statusCode,
+          ),
+          action: action,
+        );
+      }
+      final cause = error.error;
+      if (cause is ServerException) {
+        return _fromServerException(cause, action: action);
+      }
+      return friendlyErrorMessage(error);
+    }
+
     if (error is ServerException) {
       return _fromServerException(error, action: action);
     }
 
     return friendlyErrorMessage(error);
+  }
+
+  static String? _extractDioResponseMessage(dynamic data) {
+    dynamic payload = data;
+    if (payload is String && payload.trim().startsWith('{')) {
+      try {
+        payload = jsonDecode(payload);
+      } catch (_) {}
+    }
+    if (payload is Map) {
+      final msg = payload['error'] ?? payload['message'];
+      if (msg is String && msg.trim().isNotEmpty) {
+        return msg.trim();
+      }
+    }
+    return null;
   }
 
   static String _fromServerException(
@@ -46,19 +84,24 @@ abstract final class AuthErrorMapper {
         trimmedMessage != 'Server returned an error response.';
 
     if (statusCode == 401) {
-      return switch (action) {
-        AuthAction.login =>
-          hasSpecificMessage ? trimmedMessage : 'Email atau kata sandi salah.',
-        AuthAction.changePassword =>
-          hasSpecificMessage ? trimmedMessage : 'Kata sandi saat ini tidak sesuai.',
-        _ => 'Sesi telah berakhir. Silakan login kembali.',
-      };
+      if (action == AuthAction.login) {
+        final lower = trimmedMessage.toLowerCase();
+        if (lower.contains('belum terdaftar') ||
+            lower.contains('tidak terdaftar')) {
+          return 'Email tidak terdaftar.';
+        }
+        return 'Kata sandi salah.';
+      }
+      if (action == AuthAction.changePassword) {
+        return hasSpecificMessage
+            ? trimmedMessage
+            : 'Kata sandi saat ini tidak sesuai.';
+      }
+      return 'Sesi telah berakhir. Silakan login kembali.';
     }
 
     if (statusCode == 404 && action == AuthAction.login) {
-      return hasSpecificMessage
-          ? trimmedMessage
-          : 'Email belum terdaftar. Silakan buat akun terlebih dahulu.';
+      return 'Email tidak terdaftar.';
     }
 
     if (statusCode == 400 ||
@@ -71,7 +114,7 @@ abstract final class AuthErrorMapper {
     }
 
     if (statusCode != null && statusCode >= 500) {
-      return 'Server sedang mengalami gangguan. Silakan coba lagi.';
+      return kServerErrorMessage;
     }
 
     return friendlyErrorMessage(error);

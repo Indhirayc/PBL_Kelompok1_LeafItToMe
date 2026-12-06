@@ -19,7 +19,7 @@ void main() {
     test('maps a network failure to a helpful message', () {
       expect(
         friendlyErrorMessage(const NetworkFailure('connection refused')),
-        'Tidak dapat terhubung ke server. Periksa koneksi internet.',
+        'Tidak dapat terhubung ke server. Periksa kembali koneksi internet Anda.',
       );
     });
 
@@ -31,7 +31,7 @@ void main() {
 
       expect(
         friendlyErrorMessage(error),
-        'Tidak dapat terhubung ke server. Periksa koneksi internet.',
+        'Tidak dapat terhubung ke server. Periksa kembali koneksi internet Anda.',
       );
     });
   });
@@ -44,7 +44,7 @@ void main() {
       );
       expect(
         AuthErrorMapper.message(serverError, action: AuthAction.login),
-        'Email atau kata sandi salah.',
+        'Kata sandi salah.',
       );
     });
 
@@ -55,7 +55,7 @@ void main() {
       );
       expect(
         AuthErrorMapper.message(serverError, action: AuthAction.login),
-        'Email belum terdaftar. Silakan buat akun terlebih dahulu.',
+        'Email tidak terdaftar.',
       );
     });
 
@@ -81,7 +81,7 @@ void main() {
       );
       expect(
         AuthErrorMapper.message(serverError, action: AuthAction.login),
-        'Server sedang mengalami gangguan. Silakan coba lagi.',
+        'Server sedang mengalami gangguan. Silakan coba kembali nanti.',
       );
     });
 

@@ -7,6 +7,7 @@ import 'package:mobile_app/core/providers/auth_providers.dart';
 import 'package:mobile_app/data/repositories/user_repository.dart';
 
 import '../../../../core/utils/auth_error_mapper.dart';
+import '../../../../core/utils/password_validator.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_feedback.dart';
@@ -74,19 +75,7 @@ class _RegisterPageState extends State<RegisterPage> {
     return null;
   }
 
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Kata sandi wajib diisi';
-    }
-
-    if (value.length < 8 ||
-        !RegExp(r'[A-Za-z]').hasMatch(value) ||
-        !RegExp(r'[0-9]').hasMatch(value)) {
-      return 'Kata sandi minimal 8 karakter dan harus mengandung huruf serta angka.';
-    }
-
-    return null;
-  }
+  String? _validatePassword(String? value) => validateAuthPassword(value);
 
   String? _validateConfirmPassword(String? value) {
     if (value == null || value.isEmpty) {

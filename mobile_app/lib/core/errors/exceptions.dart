@@ -1,7 +1,8 @@
 class NetworkException implements Exception {
-  const NetworkException(this.message);
+  const NetworkException(this.message, {this.isTimeout = false});
 
   final String message;
+  final bool isTimeout;
 }
 
 class ServerException implements Exception {

@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/utils/auth_error_mapper.dart';
+import '../../../../core/utils/password_validator.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_feedback.dart';
@@ -53,17 +54,7 @@ class _LoginPageState extends State<LoginPage> {
     return null;
   }
 
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Kata sandi wajib diisi';
-    }
-
-    if (value.length < 6) {
-      return 'Kata sandi minimal 6 karakter';
-    }
-
-    return null;
-  }
+  String? _validatePassword(String? value) => validateAuthPassword(value);
 
   UserRepository _resolveUserRepository() {
     try {
