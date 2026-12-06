@@ -11,6 +11,7 @@ import '../network/api_config.dart';
 import '../../data/datasources/local/app_database.dart';
 import '../../data/datasources/remote/cloudinary_source.dart';
 import '../../data/datasources/remote/firestore_scan_source.dart';
+import '../../data/datasources/remote/plant_api_source.dart';
 import '../../data/datasources/remote/scan_api_source.dart';
 import '../../data/datasources/remote/sync_api_source.dart';
 
@@ -62,6 +63,7 @@ class SyncManager {
   SyncManager({
     AppDatabase? localDb,
     ScanApiSource? apiSource,
+    PlantApiSource? plantApiSource,
     SyncApiSource? syncApiSource,
     ApiConfig? apiConfig,
     ScanImageUploader? cloudinarySource,
@@ -72,6 +74,7 @@ class SyncManager {
     this.maxBackoff = const Duration(seconds: 8),
   }) : _localDb = localDb ?? AppDatabase.instance,
        _apiSource = apiSource,
+       _plantApiSource = plantApiSource,
        _syncApiSource = syncApiSource,
        _apiConfig = apiConfig,
        _cloudinarySource = cloudinarySource,
@@ -80,6 +83,7 @@ class SyncManager {
 
   final AppDatabase _localDb;
   final ScanApiSource? _apiSource;
+  final PlantApiSource? _plantApiSource;
   final SyncApiSource? _syncApiSource;
   final ApiConfig? _apiConfig;
   final ScanImageUploader? _cloudinarySource;
@@ -99,7 +103,7 @@ class SyncManager {
 
   final Map<String, Future<SyncBatchResult>> _inFlightSyncs = {};
 
-  bool get _usesPhpSync =>
+  bool get usesPhpSync =>
       _syncApiSource != null && (_apiConfig?.isConfigured ?? true);
 
   Future<SyncBatchResult> syncPendingRecords(String userId) {
@@ -110,7 +114,7 @@ class SyncManager {
     final existing = _inFlightSyncs[userId];
     if (existing != null) return existing;
 
-    final future = _usesPhpSync
+    final future = usesPhpSync
         ? _runTwoWayPhpSync(userId)
         : (_apiConfig != null && !_apiConfig.isConfigured) ||
                 _firestoreSource == null
@@ -388,6 +392,37 @@ class SyncManager {
           final msg = _sanitizeError(error);
           failedIds.add('${scan.id}:photo');
           errors.add('${scan.id}:photo: $msg');
+        }
+      }
+    }
+
+    // 4b. Plant Photo Sync: unggah foto tanaman lokal ke Cloudinary via endpoint khusus tanaman.
+    final plantPhotoApi = _plantApiSource;
+    if (plantPhotoApi is PlantPhotoApiSource) {
+      final uploader = plantPhotoApi as PlantPhotoApiSource;
+      final syncedPlants = await _localDb.getSyncedPlantsForUser(userId);
+      for (final plantRow in syncedPlants) {
+        final plantId = plantRow['id'] as String? ?? '';
+        final imagePath = (plantRow['image_path'] as String? ?? '').trim();
+        if (plantId.isEmpty || imagePath.isEmpty) continue;
+        if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+          continue;
+        }
+        if (!await File(imagePath).exists()) continue;
+
+        try {
+          final cloudUrl = await _withRetry(
+            () => uploader.uploadPlantPhoto(plantId, imagePath),
+          );
+          if (cloudUrl != null && cloudUrl.isNotEmpty) {
+            await _localDb.updatePlantImagePath(plantId, userId, cloudUrl);
+            photoUploadedCount++;
+          }
+        } catch (error) {
+          photoPendingCount++;
+          final msg = _sanitizeError(error);
+          failedIds.add('$plantId:plant_photo');
+          errors.add('$plantId:plant_photo: $msg');
         }
       }
     }

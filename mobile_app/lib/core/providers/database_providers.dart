@@ -5,13 +5,14 @@ import '../../data/datasources/remote/plant_api_source.dart';
 import '../../data/datasources/remote/scan_api_source.dart';
 import '../../data/datasources/remote/sync_api_source.dart';
 import '../../data/repositories/plant_repository.dart';
-import '../../data/repositories/scan_repository.dart';
 import '../../data/repositories/user_repository.dart';
 import '../utils/signed_photo_url_cache.dart';
 import 'auth_providers.dart';
 import 'network_providers.dart';
 
 export 'auth_providers.dart';
+export '../sync/sync_providers.dart'
+    show scanRepositoryProvider, syncRevisionProvider;
 
 // Provider untuk AppDatabase instance
 final databaseProvider = Provider<AppDatabase>((ref) {
@@ -45,12 +46,7 @@ final syncApiSourceProvider = Provider<SyncApiSource>((ref) {
 
 // Provider untuk PlantRepository
 final plantRepositoryProvider = Provider<PlantRepository>((ref) {
-  return PlantRepository();
-});
-
-// Provider untuk ScanRepository
-final scanRepositoryProvider = Provider<ScanRepository>((ref) {
-  return ScanRepository();
+  return PlantRepository(database: ref.watch(databaseProvider));
 });
 
 // Cache in-memory untuk signed photo URL private Cloudinary (dibersihkan saat ganti akun / logout).

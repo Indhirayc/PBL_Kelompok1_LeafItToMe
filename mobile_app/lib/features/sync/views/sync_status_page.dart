@@ -138,6 +138,16 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
     }
 
     HistoryData.markScansSynced(userId: _userId, scanIds: result.syncedIds);
+    if (result.pulledCount > 0 ||
+        result.syncedIds.isNotEmpty ||
+        result.conflictCount > 0) {
+      await HistoryData.loadPersistedRecords(
+        userId: _userId,
+        scanRepository: ref.read(scanRepositoryProvider),
+        plantRepository: ref.read(plantRepositoryProvider),
+      );
+      ref.read(syncRevisionProvider.notifier).bump();
+    }
     if (!mounted) return;
 
     await _loadUnsyncedItems();
@@ -202,7 +212,9 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
                           _isLoading ||
                               _isSyncing ||
                               _loadError != null ||
-                              items.isEmpty
+                              (items.isEmpty &&
+                                  _pendingQueueCount == 0 &&
+                                  (_lastSyncResult?.photoPendingCount ?? 0) == 0)
                           ? null
                           : _syncPendingScans,
                     ),

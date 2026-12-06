@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/datasources/remote/cloudinary_source.dart';
 import '../../data/datasources/remote/firestore_scan_source.dart';
+import '../../data/repositories/scan_repository.dart';
 import '../../features/history/data/history_data.dart';
 import '../providers/database_providers.dart';
 import '../providers/network_providers.dart';
@@ -29,11 +30,31 @@ final Provider<SyncManager> syncManagerProvider = Provider<SyncManager>(
           : null,
       firestoreSource: null,
       apiSource: ref.watch(scanApiSourceProvider),
+      plantApiSource: ref.watch(plantApiSourceProvider),
       syncApiSource: usePhp ? ref.watch(syncApiSourceProvider) : null,
       apiConfig: apiConfig,
     );
   },
 );
+
+final Provider<ScanRepository> scanRepositoryProvider = Provider<ScanRepository>(
+  (ref) {
+    return ScanRepository(
+      localDb: ref.watch(databaseProvider),
+      syncManager: ref.watch(syncManagerProvider),
+    );
+  },
+);
+
+class SyncRevisionNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final NotifierProvider<SyncRevisionNotifier, int> syncRevisionProvider =
+    NotifierProvider<SyncRevisionNotifier, int>(SyncRevisionNotifier.new);
 
 /// Memicu sinkronisasi otomatis ketika user login atau koneksi internet kembali aktif.
 final Provider<void> autoSyncCoordinatorProvider = Provider<void>((ref) {
@@ -55,6 +76,16 @@ final Provider<void> autoSyncCoordinatorProvider = Provider<void>((ref) {
       final result = await syncManager.syncPendingRecords(userId);
       if (result.syncedIds.isNotEmpty) {
         HistoryData.markScansSynced(userId: userId, scanIds: result.syncedIds);
+      }
+      if (result.pulledCount > 0 ||
+          result.syncedIds.isNotEmpty ||
+          result.conflictCount > 0) {
+        await HistoryData.loadPersistedRecords(
+          userId: userId,
+          scanRepository: ref.read(scanRepositoryProvider),
+          plantRepository: ref.read(plantRepositoryProvider),
+        );
+        ref.read(syncRevisionProvider.notifier).bump();
       }
     } catch (e) {
       debugPrint('Auto-sync gagal untuk $userId: $e');

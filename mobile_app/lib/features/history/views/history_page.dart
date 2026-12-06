@@ -17,7 +17,12 @@ final persistedHistoryProvider = FutureProvider.autoDispose.family<void, String>
   ref,
   userId,
 ) async {
-  await HistoryData.loadPersistedRecords(userId: userId);
+  ref.watch(syncRevisionProvider);
+  await HistoryData.loadPersistedRecords(
+    userId: userId,
+    scanRepository: ref.read(scanRepositoryProvider),
+    plantRepository: ref.read(plantRepositoryProvider),
+  );
 });
 
 class HistoryPage extends ConsumerWidget {

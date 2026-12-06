@@ -56,10 +56,22 @@ class ScanRepository {
     return await _localDb.getScansByUser(userId);
   }
 
-  /// Memulihkan riwayat scan tersinkron dari Firestore ke SQLite lokal
+  /// Memulihkan riwayat scan tersinkron dari PHP backend (atau Firestore) ke SQLite lokal
   /// tanpa menimpa data lokal yang masih pending.
   Future<void> restoreCloudScans(String userId) async {
     if (userId == 'user-local') return;
+
+    if (_syncManager.usesPhpSync) {
+      try {
+        await _syncManager.syncPendingRecords(userId);
+      } catch (error, stackTrace) {
+        debugPrint(
+          'Gagal memulihkan riwayat scan dari server PHP: $error\n$stackTrace',
+        );
+      }
+      return;
+    }
+
     if (_firestoreSource == null && Firebase.apps.isEmpty) return;
 
     try {
