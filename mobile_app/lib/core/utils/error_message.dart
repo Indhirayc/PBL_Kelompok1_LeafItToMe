@@ -16,7 +16,17 @@ String friendlyErrorMessage(Object error) {
   }
 
   if (error is ServerException) {
-    return _serverStatusMessage(error.statusCode);
+    final statusCode = error.statusCode;
+    final trimmed = error.message.trim();
+    if ((statusCode == 400 ||
+            statusCode == 409 ||
+            statusCode == 422 ||
+            statusCode == 429) &&
+        trimmed.isNotEmpty &&
+        trimmed != 'Server returned an error response.') {
+      return trimmed;
+    }
+    return _serverStatusMessage(statusCode);
   }
 
   if (error is DioException) {
@@ -43,20 +53,23 @@ String friendlyErrorMessage(Object error) {
   }
 
   if (error is ServerFailure) {
-    return 'Server sedang mengalami gangguan.';
+    return 'Server sedang mengalami gangguan. Silakan coba lagi.';
   }
 
   return 'Terjadi kesalahan. Silakan coba lagi.';
 }
 
 String _serverStatusMessage(int? statusCode) {
+  if (statusCode != null && statusCode >= 500) {
+    return 'Server sedang mengalami gangguan. Silakan coba lagi.';
+  }
   return switch (statusCode) {
-    400 => 'Data yang dikirim tidak valid.',
-    401 => 'Sesi telah berakhir. Silakan masuk kembali.',
+    400 || 422 => 'Data yang dikirim tidak valid.',
+    401 => 'Sesi telah berakhir. Silakan login kembali.',
     403 => 'Kamu tidak memiliki izin untuk mengakses data ini.',
     404 => 'Data tidak ditemukan.',
     409 => 'Data sudah tersedia atau mengalami konflik.',
-    500 => 'Server sedang mengalami gangguan.',
+    429 => 'Terlalu banyak percobaan. Silakan coba lagi nanti.',
     _ => 'Terjadi kesalahan. Silakan coba lagi.',
   };
 }

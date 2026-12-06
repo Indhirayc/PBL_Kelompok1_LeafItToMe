@@ -1,6 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../data/repositories/user_repository.dart';
 
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
@@ -42,6 +46,24 @@ import '../../features/history/views/history_page.dart';
 import '../../features/plants/views/history_detail_page.dart';
 import '../../features/sync/views/sync_status_page.dart';
 
+class _AuthRouterRefreshNotifier extends ChangeNotifier {
+  _AuthRouterRefreshNotifier(UserRepository userRepository) {
+    if (userRepository.usesPhpAuth || Firebase.apps.isNotEmpty) {
+      _subscription = userRepository.authStateChanges.listen((_) {
+        notifyListeners();
+      });
+    }
+  }
+
+  StreamSubscription<dynamic>? _subscription;
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+}
+
 abstract final class AppRouter {
   static const Set<String> _publicRoutes = {
     '/onboarding',
@@ -51,34 +73,78 @@ abstract final class AppRouter {
     '/forgot-password',
   };
 
-  static final GoRouter router = GoRouter(
-    initialLocation: '/splash',
-    redirect: (context, state) {
-      final location = state.matchedLocation;
-      if (Firebase.apps.isEmpty) {
-        return _publicRoutes.contains(location) ? null : '/splash';
-      }
+  static GoRouter? _activeRouter;
 
-      final isLoggedIn = FirebaseAuth.instance.currentUser != null;
+  static GoRouter get activeRouter => _activeRouter ?? router;
 
-      if (!isLoggedIn && !_publicRoutes.contains(location)) {
-        return '/login';
-      }
-      if (isLoggedIn &&
-          (location == '/login' ||
-              location == '/register' ||
-              (location == '/onboarding' &&
-                  state.uri.queryParameters['replay'] != 'true'))) {
-        return '/home';
-      }
-      return null;
-    },
-    routes: [
+  static set activeRouter(GoRouter value) {
+    _activeRouter = value;
+  }
+
+  static String? evaluateRedirect({
+    required String location,
+    required Uri uri,
+    required UserRepository userRepository,
+    bool Function()? isLoggedInOverride,
+  }) {
+    if (isLoggedInOverride == null &&
+        !userRepository.usesPhpAuth &&
+        Firebase.apps.isEmpty) {
+      return _publicRoutes.contains(location) ? null : '/splash';
+    }
+
+    final isLoggedIn = isLoggedInOverride != null
+        ? isLoggedInOverride()
+        : userRepository.isAuthenticated;
+
+    if (!isLoggedIn && !_publicRoutes.contains(location)) {
+      debugPrint('[AppRouter] redirect $location -> /login (unauthenticated)');
+      return '/login';
+    }
+    if (isLoggedIn &&
+        (location == '/login' ||
+            location == '/register' ||
+            (location == '/onboarding' &&
+                uri.queryParameters['replay'] != 'true'))) {
+      debugPrint('[AppRouter] redirect $location -> /home (authenticated)');
+      return '/home';
+    }
+    return null;
+  }
+
+  static GoRouter createRouter({
+    required UserRepository userRepository,
+    bool Function()? isLoggedInOverride,
+    String initialLocation = '/splash',
+  }) {
+    final refreshNotifier = _AuthRouterRefreshNotifier(userRepository);
+    return GoRouter(
+      initialLocation: initialLocation,
+      refreshListenable: refreshNotifier,
+      redirect: (context, state) => evaluateRedirect(
+        location: state.matchedLocation,
+        uri: state.uri,
+        userRepository: userRepository,
+        isLoggedInOverride: isLoggedInOverride,
+      ),
+      routes: _routes,
+    );
+  }
+
+  static final UserRepository _defaultUserRepository = UserRepository();
+
+  static final GoRouter router = createRouter(
+    userRepository: _defaultUserRepository,
+  );
+
+  static final List<RouteBase> _routes = [
       GoRoute(
         path: '/onboarding',
         name: 'onboarding',
         builder: (context, state) => OnboardingPage(
           replay: state.uri.queryParameters['replay'] == 'true',
+          forceOnboarding:
+              state.uri.queryParameters['force'] == 'true' || kForceOnboarding,
         ),
       ),
       GoRoute(
@@ -452,6 +518,5 @@ abstract final class AppRouter {
           );
         },
       ),
-    ],
-  );
+    ];
 }

@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile_app/core/providers/auth_providers.dart';
 import 'package:mobile_app/data/repositories/user_repository.dart';
 
 import '../../../../core/utils/auth_error_mapper.dart';
@@ -77,8 +79,10 @@ class _RegisterPageState extends State<RegisterPage> {
       return 'Kata sandi wajib diisi';
     }
 
-    if (value.length < 8) {
-      return 'Kata sandi minimal 8 karakter';
+    if (value.length < 8 ||
+        !RegExp(r'[A-Za-z]').hasMatch(value) ||
+        !RegExp(r'[0-9]').hasMatch(value)) {
+      return 'Kata sandi minimal 8 karakter dan harus mengandung huruf serta angka.';
     }
 
     return null;
@@ -94,6 +98,17 @@ class _RegisterPageState extends State<RegisterPage> {
     }
 
     return null;
+  }
+
+  UserRepository _resolveUserRepository() {
+    try {
+      return ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(userRepositoryProvider);
+    } catch (_) {
+      return UserRepository();
+    }
   }
 
   Future<void> _register() async {
@@ -115,14 +130,14 @@ class _RegisterPageState extends State<RegisterPage> {
       _isLoading = true;
     });
     try {
-      // 3. Panggil Firebase Auth & Firestore
-      await UserRepository().register(
+      final userRepository = _resolveUserRepository();
+      // 3. Daftarkan akun tanpa mengaktifkan sesi agar tidak memicu redirect ke Dashboard.
+      await userRepository.register(
         _emailController.text.trim(),
         _passwordController.text,
         _nameController.text.trim(),
+        persistSession: false,
       );
-      // Pastikan sesi bersih sebelum diarahkan ke halaman login.
-      await UserRepository().logout();
       if (!mounted) return;
       AppFeedback.showSuccess(
         context,
@@ -168,6 +183,7 @@ class _RegisterPageState extends State<RegisterPage> {
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 30),
             child: Form(
               key: _formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 children: [
                   _buildTopBar(),

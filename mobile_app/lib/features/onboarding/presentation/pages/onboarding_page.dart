@@ -3,22 +3,38 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
+import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../data/onboarding_slide.dart';
 import '../../data/onboarding_storage.dart';
 
+const bool kForceOnboarding = bool.fromEnvironment(
+  'FORCE_ONBOARDING',
+  defaultValue: false,
+);
+
 class OnboardingPage extends StatefulWidget {
-  const OnboardingPage({super.key, this.storage, this.replay = false});
+  const OnboardingPage({
+    super.key,
+    this.storage,
+    this.replay = false,
+    this.forceOnboarding = kForceOnboarding,
+  });
 
   /// Bisa diganti saat pengujian agar tidak menyentuh penyimpanan asli.
   final OnboardingStorage? storage;
 
   /// Saat `true`, onboarding dipaksa tampil ulang dari halaman lain.
   final bool replay;
+
+  /// Saat `true` (atau `--dart-define=FORCE_ONBOARDING=true`), onboarding tetap
+  /// ditampilkan sebelum login meski marker lokal sudah tersimpan.
+  final bool forceOnboarding;
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
@@ -45,9 +61,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
     _storage = widget.storage ?? const OnboardingStorage();
     _pageController = PageController();
 
+    debugPrint(
+      '[Onboarding] initState replay=${widget.replay}, '
+      'forceOnboarding=${widget.forceOnboarding}',
+    );
     if (widget.replay) {
       _ready = true;
     } else {
+      if (widget.forceOnboarding && !_sudahLogin()) {
+        _ready = true;
+      }
       unawaited(_bootstrap());
     }
   }
@@ -62,8 +85,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
     // Tunggu microtask/frame pertama supaya Navigator dari GoRouter sudah siap.
     await Future<void>.delayed(Duration.zero);
 
+    final bool sudahLogin = _sudahLogin();
+    final bool hasSeen = await _storage.hasSeenOnboarding();
     final bool harusDilewati =
-        _sudahLogin() || await _storage.hasSeenOnboarding();
+        sudahLogin || (!widget.forceOnboarding && hasSeen);
+
+    debugPrint(
+      '[Onboarding] _bootstrap sudahLogin=$sudahLogin, '
+      'hasSeen=$hasSeen, forceOnboarding=${widget.forceOnboarding}, '
+      'harusDilewati=$harusDilewati',
+    );
 
     if (!mounted) return;
 
@@ -72,20 +103,32 @@ class _OnboardingPageState extends State<OnboardingPage> {
       return;
     }
 
-    setState(() => _ready = true);
+    if (!_ready) {
+      setState(() => _ready = true);
+    }
   }
 
   bool _sudahLogin() {
     try {
-      return Firebase.apps.isNotEmpty &&
-          FirebaseAuth.instance.currentUser != null;
+      final userRepo = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(userRepositoryProvider);
+      return userRepo.isAuthenticated;
     } catch (_) {
-      return false;
+      try {
+        return Firebase.apps.isNotEmpty &&
+            FirebaseAuth.instance.currentUser != null;
+      } catch (_) {
+        return false;
+      }
     }
   }
 
   void _navigateAfterOnboarding() {
-    context.goNamed(_sudahLogin() ? 'home' : 'login');
+    final target = _sudahLogin() ? 'home' : 'login';
+    debugPrint('[Onboarding] _navigateAfterOnboarding -> $target');
+    context.goNamed(target);
   }
 
   Future<void> _finish() async {

@@ -4,9 +4,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
+import '../../../../core/auth/auth_session_storage.dart';
+import '../../../../core/providers/auth_providers.dart';
+import '../../../../data/repositories/user_repository.dart';
 import '../../../../firebase_options.dart';
 import '../../../onboarding/data/onboarding_storage.dart';
 
@@ -17,12 +21,19 @@ class SplashPage extends StatefulWidget {
     this.ensureFirebaseInitialized,
     this.isLoggedInChecker,
     this.minimumDisplayDuration = const Duration(seconds: 3),
+    this.forceOnboarding = _defaultForceOnboarding,
   });
+
+  static const bool _defaultForceOnboarding = bool.fromEnvironment(
+    'FORCE_ONBOARDING',
+    defaultValue: false,
+  );
 
   final OnboardingStorage? onboardingStorage;
   final Future<void> Function()? ensureFirebaseInitialized;
   final bool Function()? isLoggedInChecker;
   final Duration minimumDisplayDuration;
+  final bool forceOnboarding;
 
   @override
   State<SplashPage> createState() => _SplashPageState();
@@ -66,25 +77,67 @@ class _SplashPageState extends State<SplashPage>
 
     final router = GoRouter.maybeOf(context);
     if (router != null) {
-      router.goNamed(targetRoute);
+      debugPrint(
+        '[Splash] Navigating to $targetRoute (forceOnboarding=${widget.forceOnboarding})',
+      );
+      if (targetRoute == 'onboarding' && widget.forceOnboarding) {
+        router.goNamed(
+          targetRoute,
+          queryParameters: const {'force': 'true'},
+        );
+      } else {
+        router.goNamed(targetRoute);
+      }
+    }
+  }
+
+  UserRepository? _maybeReadUserRepository() {
+    try {
+      return ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(userRepositoryProvider);
+    } catch (_) {
+      return null;
     }
   }
 
   Future<String> _resolveStartupRoute() async {
-    await _safeInitializeFirebase();
-    if (!mounted) return 'login';
+    final userRepo = _maybeReadUserRepository();
+    final bool isLoggedIn;
+    if (widget.isLoggedInChecker != null) {
+      await _safeInitializeFirebase();
+      if (!mounted) return 'login';
+      isLoggedIn = _safeIsLoggedIn();
+    } else if (userRepo != null && userRepo.usesPhpAuth) {
+      final status = await userRepo.restoreSession();
+      if (!mounted) return 'login';
+      isLoggedIn =
+          status == AuthSessionStatus.authenticated ||
+          status == AuthSessionStatus.offlineAuthenticated;
+    } else {
+      await _safeInitializeFirebase();
+      if (!mounted) return 'login';
+      isLoggedIn = _safeIsLoggedIn();
+    }
 
     final storage = widget.onboardingStorage ?? const OnboardingStorage();
     final hasSeenOnboarding = await storage.hasSeenOnboarding();
-    final isLoggedIn = _safeIsLoggedIn();
 
+    final String targetRoute;
     if (isLoggedIn) {
-      return 'home';
+      targetRoute = 'home';
+    } else if (widget.forceOnboarding || !hasSeenOnboarding) {
+      targetRoute = 'onboarding';
+    } else {
+      targetRoute = 'login';
     }
-    if (!hasSeenOnboarding) {
-      return 'onboarding';
-    }
-    return 'login';
+    debugPrint(
+      '[Splash] _resolveStartupRoute -> $targetRoute '
+      '(isLoggedIn=$isLoggedIn, hasSeenOnboarding=$hasSeenOnboarding, '
+      'forceOnboarding=${widget.forceOnboarding})',
+    );
+    return targetRoute;
   }
 
   Future<void> _safeInitializeFirebase() async {

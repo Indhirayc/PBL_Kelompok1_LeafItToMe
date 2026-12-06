@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../errors/exceptions.dart';
 import 'error_message.dart';
 
 enum AuthAction {
@@ -25,6 +26,52 @@ abstract final class AuthErrorMapper {
         return 'Koneksi internet bermasalah. Periksa jaringan Anda.';
       }
       return 'Terjadi kesalahan pada layanan autentikasi. Silakan coba lagi.';
+    }
+
+    if (error is ServerException) {
+      return _fromServerException(error, action: action);
+    }
+
+    return friendlyErrorMessage(error);
+  }
+
+  static String _fromServerException(
+    ServerException error, {
+    required AuthAction action,
+  }) {
+    final statusCode = error.statusCode;
+    final trimmedMessage = error.message.trim();
+    final hasSpecificMessage =
+        trimmedMessage.isNotEmpty &&
+        trimmedMessage != 'Server returned an error response.';
+
+    if (statusCode == 401) {
+      return switch (action) {
+        AuthAction.login =>
+          hasSpecificMessage ? trimmedMessage : 'Email atau kata sandi salah.',
+        AuthAction.changePassword =>
+          hasSpecificMessage ? trimmedMessage : 'Kata sandi saat ini tidak sesuai.',
+        _ => 'Sesi telah berakhir. Silakan login kembali.',
+      };
+    }
+
+    if (statusCode == 404 && action == AuthAction.login) {
+      return hasSpecificMessage
+          ? trimmedMessage
+          : 'Email belum terdaftar. Silakan buat akun terlebih dahulu.';
+    }
+
+    if (statusCode == 400 ||
+        statusCode == 409 ||
+        statusCode == 422 ||
+        statusCode == 429) {
+      if (hasSpecificMessage) {
+        return trimmedMessage;
+      }
+    }
+
+    if (statusCode != null && statusCode >= 500) {
+      return 'Server sedang mengalami gangguan. Silakan coba lagi.';
     }
 
     return friendlyErrorMessage(error);

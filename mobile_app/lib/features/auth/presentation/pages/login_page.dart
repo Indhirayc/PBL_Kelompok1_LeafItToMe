@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/utils/auth_error_mapper.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../data/repositories/user_repository.dart';
 import '../widgets/auth_header.dart';
 
 class LoginPage extends StatefulWidget {
@@ -62,6 +65,17 @@ class _LoginPageState extends State<LoginPage> {
     return null;
   }
 
+  UserRepository _resolveUserRepository() {
+    try {
+      return ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(userRepositoryProvider);
+    } catch (_) {
+      return UserRepository();
+    }
+  }
+
   Future<void> _login() async {
     FocusScope.of(context).unfocus();
     // 1. Validasi form terlebih dahulu
@@ -73,19 +87,17 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      // 2. Hubungkan ke Firebase Auth untuk verifikasi email & password
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
+      // 2. Autentikasi melalui UserRepository (PHP API atau Firebase sesuai konfigurasi)
+      await _resolveUserRepository().login(
+        _emailController.text.trim(),
+        _passwordController.text,
       );
 
       if (!mounted) return;
 
-      // 3. Hanya pindah ke halaman home jika user terautentikasi
-      if (credential.user != null) {
-        AppFeedback.showSuccess(context, 'Berhasil masuk!');
-        context.goNamed('home');
-      }
+      // 3. Pindah ke halaman home setelah user terautentikasi
+      AppFeedback.showSuccess(context, 'Berhasil masuk!');
+      context.goNamed('home');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       AppFeedback.showError(

@@ -43,6 +43,13 @@ class TutorialController {
     dismiss();
   }
 
+  bool _isDashboardRoute(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return true;
+    final path = router.routeInformationProvider.value.uri.path;
+    return path == '/home';
+  }
+
   /// Memulai tutorial otomatis saat login pertama kali untuk [userId].
   Future<void> maybeStartFirstTime(
     BuildContext context, {
@@ -51,11 +58,17 @@ class TutorialController {
     void Function(String routeName)? onNavigate,
   }) async {
     if (userId == 'user-local' || userId.trim().isEmpty) return;
+    if (!_isDashboardRoute(context)) return;
     if (isRunning || _checkedInSession.contains(userId)) return;
     _checkedInSession.add(userId);
 
     final completed = await _storage.hasCompletedTutorial(userId);
-    if (completed || !context.mounted || isRunning) return;
+    if (completed ||
+        !context.mounted ||
+        isRunning ||
+        !_isDashboardRoute(context)) {
+      return;
+    }
 
     await start(
       context,

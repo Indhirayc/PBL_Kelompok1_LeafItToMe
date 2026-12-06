@@ -8,10 +8,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
 import '../../../../app/theme/theme_provider.dart';
+import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_feedback.dart';
-import '../../../../data/repositories/user_repository.dart';
 import '../../../history/data/history_data.dart';
 import '../../../plants/providers/plant_provider.dart';
 import '../../../plants/widgets/plant_activity_stats_row.dart';
@@ -38,7 +38,7 @@ FirebaseAuth? _firebaseAuth() {
 class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
-  Future<void> _showLogoutDialog(BuildContext context) async {
+  Future<void> _showLogoutDialog(BuildContext context, WidgetRef ref) async {
     final shouldLogout = await AppFeedback.confirm(
       context,
       title: 'Keluar dari akun?',
@@ -51,9 +51,7 @@ class ProfilePage extends ConsumerWidget {
 
     if (shouldLogout) {
       try {
-        if (Firebase.apps.isNotEmpty) {
-          await UserRepository().logout();
-        }
+        await ref.read(userRepositoryProvider).logout();
       } catch (e) {
         debugPrint('Gagal logout: $e');
       }
@@ -111,7 +109,7 @@ class ProfilePage extends ConsumerWidget {
                           Expanded(
                             child: TutorialTarget(
                               id: TutorialTargetId.profileOverview,
-                              child: _buildProfileCard(context),
+                              child: _buildProfileCard(context, ref),
                             ),
                           ),
                           const SizedBox(width: 24),
@@ -121,7 +119,7 @@ class ProfilePage extends ConsumerWidget {
                     else ...[
                       TutorialTarget(
                         id: TutorialTargetId.profileOverview,
-                        child: _buildProfileCard(context),
+                        child: _buildProfileCard(context, ref),
                       ),
                       const SizedBox(height: 24),
                       const _ActivitySection(),
@@ -131,7 +129,7 @@ class ProfilePage extends ConsumerWidget {
                     const SizedBox(height: 12),
                     _buildAccountMenu(context, ref),
                     const SizedBox(height: 26),
-                    _buildLogoutButton(context),
+                    _buildLogoutButton(context, ref),
                   ],
                 ),
               );
@@ -144,8 +142,10 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  Widget _buildProfileCard(BuildContext context) {
-    final auth = _firebaseAuth();
+  Widget _buildProfileCard(BuildContext context, WidgetRef ref) {
+    final userRepo = ref.watch(userRepositoryProvider);
+    final phpUser = userRepo.usesPhpAuth ? userRepo.currentSession?.user : null;
+    final auth = userRepo.usesPhpAuth ? null : _firebaseAuth();
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -154,11 +154,14 @@ class ProfilePage extends ConsumerWidget {
       stream: auth?.userChanges() ?? const Stream<User?>.empty(),
       builder: (context, snapshot) {
         final user = snapshot.data ?? auth?.currentUser;
-        final displayName =
-            (user?.displayName != null && user!.displayName!.trim().isNotEmpty)
+        final displayName = phpUser != null
+            ? (phpUser.namaLengkap.trim().isNotEmpty
+                ? phpUser.namaLengkap.trim()
+                : phpUser.email.split('@').first)
+            : (user?.displayName != null && user!.displayName!.trim().isNotEmpty)
             ? user.displayName!.trim()
             : (user?.email?.split('@').first ?? 'Pengguna');
-        final email = user?.email ?? 'Email tidak tersedia';
+        final email = phpUser?.email ?? user?.email ?? 'Email tidak tersedia';
 
         return Container(
           key: const Key('profileOverviewCard'),
@@ -415,7 +418,7 @@ class ProfilePage extends ConsumerWidget {
     ];
   }
 
-  Widget _buildLogoutButton(BuildContext context) {
+  Widget _buildLogoutButton(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -425,7 +428,7 @@ class ProfilePage extends ConsumerWidget {
       height: 50,
       child: OutlinedButton.icon(
         onPressed: () {
-          _showLogoutDialog(context);
+          _showLogoutDialog(context, ref);
         },
         icon: const Icon(Icons.logout_rounded, size: 19),
         label: const Text('Keluar'),

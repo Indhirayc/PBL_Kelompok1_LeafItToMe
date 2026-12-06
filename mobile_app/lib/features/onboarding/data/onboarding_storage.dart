@@ -39,6 +39,19 @@ class OnboardingStorage {
     }
   }
 
+  /// Menghapus marker onboarding secara eksplisit untuk kebutuhan pengujian/replay
+  /// tanpa menyentuh database SQLite, riwayat pemindaian, maupun sesi akun.
+  Future<void> resetOnboarding() async {
+    try {
+      final file = await _markerFile();
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('Gagal mereset status onboarding: $e');
+    }
+  }
+
   Future<File> _markerFile() async {
     final directory = await (directoryProvider ?? getDatabasesPath)();
     return File('$directory${Platform.pathSeparator}$_markerFileName');
