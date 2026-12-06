@@ -110,7 +110,7 @@ void main() {
     );
 
     testWidgets(
-      'pengguna lama yang belum login (atau setelah logout) melihat Splash Screen lalu ke Login',
+      'pengguna lama yang belum login (atau setelah logout) tetap melihat Splash Screen lalu Onboarding sebelum Login',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
@@ -129,6 +129,11 @@ void main() {
         expect(find.text('LeafItToMe'), findsOneWidget);
 
         await tester.pump(const Duration(milliseconds: 160));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Kenali Daun Tomatmu'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('onboardingSkipButton')));
         await tester.pumpAndSettle();
 
         expect(find.text('LOGIN_PAGE'), findsOneWidget);
@@ -189,7 +194,11 @@ void main() {
         initCompleter.completeError(Exception('Firebase init failed'));
         await tester.pumpAndSettle();
 
-        // Tetap aman diarahkan ke Login tanpa crash
+        // Tetap aman diarahkan ke Onboarding tanpa crash, lalu ke Login
+        expect(find.text('Kenali Daun Tomatmu'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('onboardingSkipButton')));
+        await tester.pumpAndSettle();
+
         expect(find.text('LOGIN_PAGE'), findsOneWidget);
       },
     );

@@ -179,7 +179,7 @@ void main() {
         expect(find.text('LOGIN_SCREEN'), findsOneWidget);
         expect(await onboardingStorage.hasSeenOnboarding(), isTrue);
 
-        // Re-opening onboarding directly skips directly to login
+        // Re-opening onboarding without active session still displays OnboardingPage
         final router2 = GoRouter(
           initialLocation: '/onboarding',
           routes: [
@@ -197,6 +197,9 @@ void main() {
         );
         addTearDown(router2.dispose);
         await tester.pumpWidget(MaterialApp.router(routerConfig: router2));
+        await tester.pumpAndSettle();
+        expect(find.text('Kenali Daun Tomatmu'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('onboardingSkipButton')));
         await tester.pumpAndSettle();
         expect(find.text('LOGIN_SCREEN'), findsOneWidget);
       },

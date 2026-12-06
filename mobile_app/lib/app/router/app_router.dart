@@ -98,8 +98,10 @@ abstract final class AppRouter {
         : userRepository.isAuthenticated;
 
     if (!isLoggedIn && !_publicRoutes.contains(location)) {
-      debugPrint('[AppRouter] redirect $location -> /login (unauthenticated)');
-      return '/login';
+      debugPrint(
+        '[AppRouter] redirect $location -> /onboarding (unauthenticated)',
+      );
+      return '/onboarding';
     }
     if (isLoggedIn &&
         (location == '/login' ||

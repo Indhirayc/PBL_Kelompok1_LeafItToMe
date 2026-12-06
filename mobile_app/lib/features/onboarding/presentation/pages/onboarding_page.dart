@@ -68,7 +68,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     if (widget.replay) {
       _ready = true;
     } else {
-      if (widget.forceOnboarding && !_sudahLogin()) {
+      if (!_sudahLogin()) {
         _ready = true;
       }
       unawaited(_bootstrap());
@@ -86,19 +86,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
     await Future<void>.delayed(Duration.zero);
 
     final bool sudahLogin = _sudahLogin();
-    final bool hasSeen = await _storage.hasSeenOnboarding();
-    final bool harusDilewati =
-        sudahLogin || (!widget.forceOnboarding && hasSeen);
 
     debugPrint(
       '[Onboarding] _bootstrap sudahLogin=$sudahLogin, '
-      'hasSeen=$hasSeen, forceOnboarding=${widget.forceOnboarding}, '
-      'harusDilewati=$harusDilewati',
+      'forceOnboarding=${widget.forceOnboarding}',
     );
 
     if (!mounted) return;
 
-    if (harusDilewati) {
+    if (sudahLogin) {
       _navigateAfterOnboarding();
       return;
     }

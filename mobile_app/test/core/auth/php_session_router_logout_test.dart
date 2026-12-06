@@ -17,6 +17,7 @@ import 'package:mobile_app/data/repositories/plant_repository.dart';
 import 'package:mobile_app/data/repositories/user_repository.dart';
 import 'package:mobile_app/features/auth/presentation/pages/login_page.dart';
 import 'package:mobile_app/features/onboarding/data/onboarding_storage.dart';
+import 'package:mobile_app/features/onboarding/presentation/pages/onboarding_page.dart';
 import 'package:mobile_app/features/plants/models/plant.dart';
 import 'package:mobile_app/features/profile/presentation/pages/profile_page.dart';
 import 'package:mobile_app/features/splash/presentation/pages/splash_page.dart';
@@ -169,7 +170,7 @@ void main() {
           uri: Uri.parse('/home'),
           userRepository: repo1,
         ),
-        '/login',
+        '/onboarding',
       );
 
       // 2. Manual login -> session saved -> redirect to /home
@@ -272,7 +273,7 @@ void main() {
           uri: Uri.parse('/home'),
           userRepository: repo2,
         ),
-        '/login',
+        '/onboarding',
       );
 
       // 7 & 8 & 9. Re-login manually -> scan history preserved & isolated per account
@@ -287,7 +288,7 @@ void main() {
   );
 
   testWidgets(
-    'SplashPage routes to /login when PHP session is absent and /home when valid',
+    'SplashPage routes to /onboarding when PHP session is absent and /home when valid',
     (tester) async {
       final store = _InMemorySecureStore();
       final storage = AuthSessionStorage(store: store);
@@ -308,6 +309,11 @@ void main() {
               onboardingStorage: _SeenOnboardingStorage(),
               minimumDisplayDuration: Duration(milliseconds: 20),
             ),
+          ),
+          GoRoute(
+            path: '/onboarding',
+            name: 'onboarding',
+            builder: (_, _) => const Scaffold(body: Text('ONBOARDING_SCREEN')),
           ),
           GoRoute(
             path: '/login',
@@ -333,7 +339,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pumpAndSettle();
-      expect(find.text('LOGIN_SCREEN'), findsOneWidget);
+      expect(find.text('ONBOARDING_SCREEN'), findsOneWidget);
 
       // Now log in, restart SplashPage -> restores session and navigates to /home
       await userRepo.login('indhira@example.com', 'Password123!');
@@ -352,6 +358,11 @@ void main() {
               onboardingStorage: _SeenOnboardingStorage(),
               minimumDisplayDuration: Duration(milliseconds: 20),
             ),
+          ),
+          GoRoute(
+            path: '/onboarding',
+            name: 'onboarding',
+            builder: (_, _) => const Scaffold(body: Text('ONBOARDING_SCREEN')),
           ),
           GoRoute(
             path: '/login',
@@ -401,6 +412,11 @@ void main() {
           userRepository: userRepo,
         ),
         routes: [
+          GoRoute(
+            path: '/onboarding',
+            name: 'onboarding',
+            builder: (_, _) => const OnboardingPage(),
+          ),
           GoRoute(
             path: '/login',
             name: 'login',
@@ -455,8 +471,14 @@ void main() {
 
       expect(userRepo.isAuthenticated, isFalse);
       expect(await storage.readSession(), isNull);
-      expect(find.byKey(const Key('loginButton')), findsOneWidget);
+      expect(find.byType(OnboardingPage), findsOneWidget);
       expect(find.text('Petani Indhira'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('onboardingSkipButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('loginButton')), findsOneWidget);
+      expect(find.byType(OnboardingPage), findsNothing);
     },
   );
 }

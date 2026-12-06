@@ -195,7 +195,8 @@ void main() {
       expect(await storage.hasSeenOnboarding(), isTrue);
       expect(find.text('LOGIN_PAGE'), findsOneWidget);
 
-      // 2. Second launch -> Splash -> Login directly (skips Onboarding)
+      // 2. Second launch without active session -> Splash -> Onboarding again
+      // (even though marker is already true) -> Skip -> Login (no redirect loop)
       final router2 = buildRouter();
       addTearDown(router2.dispose);
       await tester.pumpWidget(
@@ -208,6 +209,12 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(OnboardingPage), findsOneWidget);
+      expect(find.text('LOGIN_PAGE'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('onboardingSkipButton')));
       await tester.pumpAndSettle();
 
       expect(find.byType(OnboardingPage), findsNothing);

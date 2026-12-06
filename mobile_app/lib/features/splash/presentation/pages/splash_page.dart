@@ -121,21 +121,10 @@ class _SplashPageState extends State<SplashPage>
       isLoggedIn = _safeIsLoggedIn();
     }
 
-    final storage = widget.onboardingStorage ?? const OnboardingStorage();
-    final hasSeenOnboarding = await storage.hasSeenOnboarding();
-
-    final String targetRoute;
-    if (isLoggedIn) {
-      targetRoute = 'home';
-    } else if (widget.forceOnboarding || !hasSeenOnboarding) {
-      targetRoute = 'onboarding';
-    } else {
-      targetRoute = 'login';
-    }
+    final String targetRoute = isLoggedIn ? 'home' : 'onboarding';
     debugPrint(
       '[Splash] _resolveStartupRoute -> $targetRoute '
-      '(isLoggedIn=$isLoggedIn, hasSeenOnboarding=$hasSeenOnboarding, '
-      'forceOnboarding=${widget.forceOnboarding})',
+      '(isLoggedIn=$isLoggedIn, forceOnboarding=${widget.forceOnboarding})',
     );
     return targetRoute;
   }
