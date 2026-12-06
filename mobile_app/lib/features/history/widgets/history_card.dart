@@ -153,6 +153,7 @@ class HistoryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
       ),
       child: ScannedLeafImage(
+        scanId: record.id,
         cloudImageUrl: record.cloudImageUrl,
         localPath: record.photoAssetPath,
         width: 56,

@@ -9,6 +9,7 @@ import '../../history/widgets/scanned_leaf_image.dart';
 
 class HistoryRecord {
   const HistoryRecord({
+    this.scanId,
     required this.plantId,
     required this.plantName,
     required this.disease,
@@ -22,6 +23,7 @@ class HistoryRecord {
     this.cloudImageUrl,
   });
 
+  final String? scanId;
   final String plantId;
   final String plantName;
   final String disease;
@@ -175,6 +177,7 @@ class _ScannedLeafPhotoCard extends StatelessWidget {
         children: [
           Positioned.fill(
             child: ScannedLeafImage(
+              scanId: record.scanId,
               cloudImageUrl: record.cloudImageUrl,
               localPath: record.photoAssetPath,
               height: 220,

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../features/plants/models/plant.dart';
 import '../datasources/local/app_database.dart';
 
@@ -10,11 +12,27 @@ class PlantRepository {
   Future<void> create(Plant plant) async {
     final db = await _database.database;
     final now = _utcNow();
-    await db.insert('plants', {
-      ..._toDatabaseMap(plant),
-      'created_at': now,
-      'updated_at': now,
-      'deleted_at': null,
+    final dbMap = _toDatabaseMap(plant);
+    await db.transaction((txn) async {
+      await txn.insert('plants', {
+        ...dbMap,
+        'sync_status': 'pending',
+        'created_at': now,
+        'updated_at': now,
+        'deleted_at': null,
+      });
+      await _database.syncQueueDao.enqueue(
+        entityType: 'plant',
+        entityId: plant.id,
+        operation: 'upsert',
+        userId: plant.userId,
+        payload: jsonEncode({
+          ..._toSyncPayload(plant, dbMap),
+          'created_at': now,
+          'updated_at': now,
+        }),
+        executor: txn,
+      );
     });
   }
 
@@ -86,25 +104,82 @@ class PlantRepository {
 
   Future<int> update(Plant plant) async {
     final db = await _database.database;
-    return db.update(
-      'plants',
-      {..._toDatabaseMap(plant), 'updated_at': _utcNow()},
-      where: 'id = ? AND user_id = ? AND deleted_at IS NULL',
-      whereArgs: [plant.id, plant.userId],
-    );
+    final now = _utcNow();
+    final dbMap = _toDatabaseMap(plant);
+    return db.transaction((txn) async {
+      final count = await txn.update(
+        'plants',
+        {...dbMap, 'sync_status': 'pending', 'updated_at': now},
+        where: 'id = ? AND user_id = ? AND deleted_at IS NULL',
+        whereArgs: [plant.id, plant.userId],
+      );
+      if (count > 0) {
+        await _database.syncQueueDao.enqueue(
+          entityType: 'plant',
+          entityId: plant.id,
+          operation: 'upsert',
+          userId: plant.userId,
+          payload: jsonEncode({
+            ..._toSyncPayload(plant, dbMap),
+            'updated_at': now,
+          }),
+          executor: txn,
+        );
+      }
+      return count;
+    });
   }
 
   Future<int> softDelete(String id, {String userId = 'user-local'}) async {
     final db = await _database.database;
     final now = _utcNow();
-    return db.update(
-      'plants',
-      {'deleted_at': now, 'updated_at': now},
-      where: 'id = ? AND user_id = ? AND deleted_at IS NULL',
-      whereArgs: [id, userId],
-    );
+    return db.transaction((txn) async {
+      final count = await txn.update(
+        'plants',
+        {'sync_status': 'pending', 'deleted_at': now, 'updated_at': now},
+        where: 'id = ? AND user_id = ? AND deleted_at IS NULL',
+        whereArgs: [id, userId],
+      );
+      if (count > 0) {
+        await _database.syncQueueDao.remove(
+          entityType: 'plant',
+          entityId: id,
+          operation: 'upsert',
+          userId: userId,
+          executor: txn,
+        );
+        await _database.syncQueueDao.enqueue(
+          entityType: 'plant',
+          entityId: id,
+          operation: 'delete',
+          userId: userId,
+          payload: jsonEncode({
+            'id_tanaman': id,
+            'user_id': userId,
+            'operation': 'delete',
+            'deleted_at': now,
+            'updated_at': now,
+          }),
+          executor: txn,
+        );
+      }
+      return count;
+    });
   }
 }
+
+Map<String, Object?> _toSyncPayload(Plant plant, Map<String, Object?> dbMap) => {
+  'id_tanaman': plant.id,
+  'user_id': plant.userId,
+  'operation': 'upsert',
+  'nama_tanaman': plant.name,
+  'lokasi': plant.location,
+  'tanggal_tanam': dbMap['planted_at'],
+  'last_inspection_at': dbMap['last_inspection_at'],
+  'status': plant.status,
+  'catatan': plant.note,
+  'image_path': plant.imagePath,
+};
 
 Map<String, Object?> _toDatabaseMap(Plant plant) => {
   'id': plant.id,

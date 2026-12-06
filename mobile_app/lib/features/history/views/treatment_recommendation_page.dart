@@ -334,6 +334,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
           children: [
             Positioned.fill(
               child: ScannedLeafImage(
+                scanId: record.id,
                 cloudImageUrl: record.cloudImageUrl,
                 localPath: record.photoAssetPath,
                 width: double.infinity,

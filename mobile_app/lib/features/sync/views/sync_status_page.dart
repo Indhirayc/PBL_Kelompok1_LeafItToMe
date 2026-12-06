@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/widgets/app_content_layout.dart';
-import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_detail_app_bar.dart';
 import '../../../../core/providers/database_providers.dart';
+import '../../../../core/providers/network_providers.dart';
 import '../../../../core/sync/sync_manager.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_detail_app_bar.dart';
 import '../../history/data/history_data.dart';
+import '../../history/widgets/scanned_leaf_image.dart';
 import '../data/sync_data.dart';
 
 class SyncStatusPage extends ConsumerStatefulWidget {
@@ -27,6 +29,11 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
   String _userId = 'user-local';
   List<SyncItem> _items = const [];
   SyncBatchResult? _lastSyncResult;
+  bool _isOnline = true;
+  bool _isServerConfigured = false;
+  int _pendingQueueCount = 0;
+  int _quarantinedCount = 0;
+  Map<String, dynamic>? _lastSummary;
 
   @override
   void initState() {
@@ -40,10 +47,13 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
       final unsynced = await ref
           .read(scanRepositoryProvider)
           .getUnsyncedScans(userId);
+      final serverConfigured = ref.read(apiConfigProvider).isConfigured;
       if (!mounted) return;
 
       setState(() {
         _userId = userId;
+        _isServerConfigured = serverConfigured;
+        _pendingQueueCount = unsynced.length;
         _items = unsynced.map((scan) {
           final plant = scan.plantId == null
               ? null
@@ -56,11 +66,15 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
                 'Tanaman Tomat',
             diseaseName: scan.diseaseName,
             date: scan.scannedAt,
+            localImagePath: scan.localImagePath,
+            cloudImageUrl: scan.cloudImageUrl,
           );
         }).toList();
         _loadError = null;
         _isLoading = false;
       });
+
+      await _loadExtraStatusMetrics(userId, unsynced.length);
     } catch (error, stackTrace) {
       debugPrint(
         'Gagal memuat scan yang menunggu sinkronisasi: $error\n$stackTrace',
@@ -74,7 +88,41 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
     }
   }
 
+  Future<void> _loadExtraStatusMetrics(String userId, int unsyncedLen) async {
+    var isOnline = true;
+    try {
+      isOnline = await ref
+          .read(networkInfoProvider)
+          .isConnected
+          .timeout(const Duration(milliseconds: 200));
+    } catch (_) {}
+
+    var pendingQueueCount = unsyncedLen;
+    var quarantinedCount = 0;
+    Map<String, dynamic>? lastSummary;
+    try {
+      final db = ref.read(databaseProvider);
+      final queueRows = await db
+          .getPendingQueueForUser(userId)
+          .timeout(const Duration(milliseconds: 200));
+      pendingQueueCount = queueRows.length > unsyncedLen
+          ? queueRows.length
+          : unsyncedLen;
+      quarantinedCount = (await db.getQuarantinedQueue()).length;
+      lastSummary = await db.getSyncSummary(userId);
+    } catch (_) {}
+
+    if (!mounted) return;
+    setState(() {
+      _isOnline = isOnline;
+      _pendingQueueCount = pendingQueueCount;
+      _quarantinedCount = quarantinedCount;
+      _lastSummary = lastSummary;
+    });
+  }
+
   Future<void> _syncPendingScans() async {
+    if (_isSyncing) return;
     final pendingIds = _items.map((item) => item.id).toList();
     setState(() {
       _isSyncing = true;
@@ -211,9 +259,108 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
               height: 1.4,
             ),
           ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _buildStatusBadge(
+                icon: _isOnline ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                label: !_isOnline
+                    ? 'Offline'
+                    : (_isServerConfigured
+                          ? 'Server Terhubung'
+                          : 'Mode Lokal'),
+                color: _isOnline ? colorScheme.primary : colorScheme.error,
+              ),
+              _buildStatusBadge(
+                icon: Icons.schedule_rounded,
+                label: 'Terakhir: ${_formatLastSyncedAt()}',
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _buildSummaryLine(),
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 11,
+              height: 1.4,
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Widget _buildStatusBadge({
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatLastSyncedAt() {
+    final raw =
+        _lastSyncResult?.syncedAt?.toIso8601String() ??
+        (_lastSummary?['last_synced_at'] as String?);
+    if (raw == null || raw.isEmpty) return 'Belum pernah';
+    final parsed = DateTime.tryParse(raw)?.toLocal();
+    if (parsed == null) return 'Belum pernah';
+    final hh = parsed.hour.toString().padLeft(2, '0');
+    final mm = parsed.minute.toString().padLeft(2, '0');
+    return '${formatSyncDate(parsed)} $hh:$mm';
+  }
+
+  String _buildSummaryLine() {
+    final pushed =
+        _lastSyncResult?.syncedCount ??
+        (_lastSummary?['pushed_count'] as num? ?? 0).toInt();
+    final pulled =
+        _lastSyncResult?.pulledCount ??
+        (_lastSummary?['pulled_count'] as num? ?? 0).toInt();
+    final failed =
+        _lastSyncResult?.failedCount ??
+        (_lastSummary?['failed_count'] as num? ?? 0).toInt();
+    final conflicts =
+        _lastSyncResult?.conflictCount ??
+        (_lastSummary?['conflict_count'] as num? ?? 0).toInt();
+    final photoDone =
+        _lastSyncResult?.photoUploadedCount ??
+        (_lastSummary?['photo_uploaded_count'] as num? ?? 0).toInt();
+    final photoPending =
+        _lastSyncResult?.photoPendingCount ??
+        (_lastSummary?['photo_pending_count'] as num? ?? 0).toInt();
+
+    return 'Dikirim: $pushed  •  Diterima: $pulled  •  Pending: $_pendingQueueCount  •  '
+        'Gagal: $failed  •  Konflik: $conflicts  •  Karantina: $_quarantinedCount\n'
+        'Foto: $photoDone diunggah, $photoPending tertunda';
   }
 
   Widget _buildPendingCard(List<SyncItem> items) {
@@ -286,12 +433,23 @@ class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
             color: isDark
                 ? colorScheme.primary.withValues(alpha: 0.2)
                 : _avatarGreen,
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(
-            Icons.eco_rounded,
-            color: colorScheme.primary,
-            size: 22,
+          child: ScannedLeafImage(
+            scanId: item.id,
+            userId: _userId,
+            localPath: item.localImagePath,
+            cloudImageUrl: item.cloudImageUrl,
+            width: 42,
+            height: 42,
+            borderRadius: BorderRadius.circular(12),
+            isHealthy: item.diseaseName.toLowerCase().contains('healthy') ||
+                item.diseaseName.toLowerCase().contains('sehat'),
+            fallbackWidget: Icon(
+              Icons.eco_rounded,
+              color: colorScheme.primary,
+              size: 22,
+            ),
           ),
         ),
         const SizedBox(width: 14),

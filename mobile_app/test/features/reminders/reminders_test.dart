@@ -237,7 +237,11 @@ void main() {
 
       // Pastikan tidak ada entri sync_queue untuk pengingat lokal
       final sqlDb = await db.database;
-      final queueRows = await sqlDb.query('sync_queue');
+      final queueRows = await sqlDb.query(
+        'sync_queue',
+        where: 'entity_type = ?',
+        whereArgs: ['reminder'],
+      );
       expect(queueRows, isEmpty);
 
       // Update waktu & nonaktifkan

@@ -1,4 +1,4 @@
-/// Cetak biru (DDL) database SQLite LeafItToMe — versi 8.
+/// Cetak biru (DDL) database SQLite LeafItToMe — versi 9.
 ///
 /// Menyajikan skema tabel database offline-first aplikasi (`sqflite`):
 /// 9 tabel ternormalisasi: `plants`, `scans`, `diseases`, `guides`, `tools`,
@@ -7,7 +7,7 @@
 /// Skema ini adalah Single Source of Truth yang dieksekusi oleh `AppDatabase`.
 library;
 
-const int kLeafItToMeDatabaseVersion = 8;
+const int kLeafItToMeDatabaseVersion = 9;
 
 /// Daftar nama tabel yang dikelola oleh database aplikasi.
 const List<String> kLeafItToMeTables = <String>[
@@ -35,6 +35,8 @@ const List<String> kLeafItToMeSchema = <String>[
     status TEXT NOT NULL,
     note TEXT,
     image_path TEXT,
+    sync_status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (sync_status IN ('pending', 'synced')),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     deleted_at TEXT
@@ -53,6 +55,9 @@ const List<String> kLeafItToMeSchema = <String>[
     scanned_at TEXT NOT NULL,
     sync_status TEXT NOT NULL DEFAULT 'pending'
       CHECK (sync_status IN ('pending', 'synced')),
+    created_at TEXT,
+    updated_at TEXT,
+    deleted_at TEXT,
     FOREIGN KEY (plant_id) REFERENCES plants(id) ON DELETE SET NULL
   )
   ''',
@@ -101,6 +106,7 @@ const List<String> kLeafItToMeSchema = <String>[
   '''
   CREATE TABLE sync_queue (
     id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL DEFAULT 'user-local',
     entity_type TEXT NOT NULL,
     entity_id TEXT NOT NULL,
     operation TEXT NOT NULL,
@@ -139,9 +145,12 @@ const List<String> kLeafItToMeSchema = <String>[
   'CREATE INDEX IF NOT EXISTS idx_scans_user ON scans (user_id)',
   'CREATE INDEX IF NOT EXISTS idx_scans_plant ON scans (plant_id)',
   'CREATE INDEX IF NOT EXISTS idx_scans_sync ON scans (sync_status)',
+  'CREATE INDEX IF NOT EXISTS idx_scans_deleted ON scans (deleted_at)',
   'CREATE INDEX IF NOT EXISTS idx_plants_status ON plants (status)',
   'CREATE INDEX IF NOT EXISTS idx_plants_deleted ON plants (deleted_at)',
   'CREATE INDEX IF NOT EXISTS idx_plants_user ON plants (user_id)',
+  'CREATE INDEX IF NOT EXISTS idx_plants_sync ON plants (sync_status)',
+  'CREATE INDEX IF NOT EXISTS idx_sync_queue_user ON sync_queue (user_id, created_at)',
   'CREATE INDEX IF NOT EXISTS idx_reminders_user ON reminders (user_id)',
   'CREATE INDEX IF NOT EXISTS idx_reminders_active ON reminders (user_id, is_active)',
 ];

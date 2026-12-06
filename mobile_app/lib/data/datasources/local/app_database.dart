@@ -44,6 +44,21 @@ class AppDatabase {
         if (!await _columnExists(db, 'plants', 'image_path')) {
           await db.execute('ALTER TABLE plants ADD COLUMN image_path TEXT');
         }
+        await db.execute('''
+          CREATE TABLE IF NOT EXISTS sync_queue (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL DEFAULT 'user-local',
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            operation TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            UNIQUE (entity_type, entity_id, operation)
+          )
+        ''');
+        await _ensureV9ColumnsAndIndexes(db);
         await _ensureRemindersTable(db);
       },
     );
@@ -172,6 +187,97 @@ class AppDatabase {
 
     // v7 -> v8: tambah tabel reminders lokal tanpa menghapus data lama.
     await _ensureRemindersTable(db);
+
+    // v8 -> v9: tambah kolom sync v9 (plants.sync_status, scans.created_at/updated_at/deleted_at, sync_queue.user_id).
+    await _ensureV9ColumnsAndIndexes(db);
+  }
+
+  Future<void> _ensureV9ColumnsAndIndexes(DatabaseExecutor db) async {
+    if (await _tableExists(db, 'plants')) {
+      if (!await _columnExists(db, 'plants', 'sync_status')) {
+        await db.execute(
+          "ALTER TABLE plants ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'pending'",
+        );
+      }
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_plants_sync ON plants (sync_status)',
+      );
+    }
+
+    if (await _tableExists(db, 'scans')) {
+      if (!await _columnExists(db, 'scans', 'created_at')) {
+        await db.execute('ALTER TABLE scans ADD COLUMN created_at TEXT');
+      }
+      if (!await _columnExists(db, 'scans', 'updated_at')) {
+        await db.execute('ALTER TABLE scans ADD COLUMN updated_at TEXT');
+      }
+      if (!await _columnExists(db, 'scans', 'deleted_at')) {
+        await db.execute('ALTER TABLE scans ADD COLUMN deleted_at TEXT');
+      }
+      await db.execute(
+        'UPDATE scans SET created_at = COALESCE(created_at, scanned_at), updated_at = COALESCE(updated_at, scanned_at) WHERE created_at IS NULL OR updated_at IS NULL',
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_scans_deleted ON scans (deleted_at)',
+      );
+    }
+
+    if (await _tableExists(db, 'sync_queue')) {
+      if (!await _columnExists(db, 'sync_queue', 'user_id')) {
+        await db.execute(
+          "ALTER TABLE sync_queue ADD COLUMN user_id TEXT NOT NULL DEFAULT '${SyncQueueDao.quarantinedUserId}'",
+        );
+        final rows = await db.query('sync_queue', columns: ['id', 'payload']);
+        for (final row in rows) {
+          final id = row['id'] as String?;
+          final rawPayload = row['payload'] as String?;
+          if (id == null) continue;
+          var assigned = false;
+          if (rawPayload != null && rawPayload.isNotEmpty) {
+            try {
+              final decoded = jsonDecode(rawPayload);
+              if (decoded is Map<String, dynamic>) {
+                final uid = decoded['user_id'];
+                if (uid is String &&
+                    uid.trim().isNotEmpty &&
+                    uid.trim() != 'user-local' &&
+                    uid.trim() != SyncQueueDao.quarantinedUserId) {
+                  await db.update(
+                    'sync_queue',
+                    {'user_id': uid.trim()},
+                    where: 'id = ?',
+                    whereArgs: [id],
+                  );
+                  assigned = true;
+                }
+              }
+            } catch (_) {}
+          }
+          if (!assigned) {
+            await db.update(
+              'sync_queue',
+              {
+                'user_id': SyncQueueDao.quarantinedUserId,
+                'last_error': 'Antrean legacy menunggu verifikasi pemilik.',
+              },
+              where: 'id = ?',
+              whereArgs: [id],
+            );
+          }
+        }
+      }
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_sync_queue_user ON sync_queue (user_id, created_at)',
+      );
+    }
+  }
+
+  Future<bool> _tableExists(DatabaseExecutor db, String table) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [table],
+    );
+    return rows.isNotEmpty;
   }
 
   Future<void> _ensureRemindersTable(DatabaseExecutor db) async {
@@ -271,6 +377,12 @@ class AppDatabase {
       }
 
       await insertScan(scan, executor: transaction);
+      await transaction.update(
+        'scans',
+        {'created_at': scan.scannedAt.toUtc().toIso8601String(), 'updated_at': _utcNow()},
+        where: 'id = ? AND created_at IS NULL',
+        whereArgs: [scan.id],
+      );
       if (scan.plantId != null) {
         await transaction.update(
           'plants',
@@ -289,6 +401,7 @@ class AppDatabase {
         entityType: 'scan',
         entityId: scan.id,
         operation: 'upsert',
+        userId: scan.userId,
         payload: jsonEncode(scan.toSqliteMap()),
         executor: transaction,
       );
@@ -347,14 +460,43 @@ class AppDatabase {
 
   Future<int> deleteScan(String id) async {
     final db = await database;
-    final deleted = await db.delete('scans', where: 'id = ?', whereArgs: [id]);
-    await syncQueueDao.remove(
-      entityType: 'scan',
-      entityId: id,
-      operation: 'upsert',
-      executor: db,
-    );
-    return deleted;
+    return db.transaction((txn) async {
+      final existing = await txn.query(
+        'scans',
+        columns: ['user_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      final deleted = await txn.delete('scans', where: 'id = ?', whereArgs: [id]);
+      await syncQueueDao.remove(
+        entityType: 'scan',
+        entityId: id,
+        operation: 'upsert',
+        executor: txn,
+      );
+      if (deleted > 0 && existing.isNotEmpty) {
+        final userId = existing.first['user_id'] as String?;
+        if (userId != null && userId.isNotEmpty && userId != 'user-local') {
+          final now = _utcNow();
+          await syncQueueDao.enqueue(
+            entityType: 'scan',
+            entityId: id,
+            operation: 'delete',
+            userId: userId,
+            payload: jsonEncode({
+              'id_riwayat': id,
+              'user_id': userId,
+              'operation': 'delete',
+              'deleted_at': now,
+              'updated_at': now,
+            }),
+            executor: txn,
+          );
+        }
+      }
+      return deleted;
+    });
   }
 
   Future<int> markAsSynced(String id, String? cloudImageUrl) async {
@@ -489,6 +631,351 @@ class AppDatabase {
       [userId],
     );
     return result.map(ScanRecordModel.fromSqliteMap).toList();
+  }
+
+  Future<List<Map<String, Object?>>> getPendingQueueForUser(
+    String userId, {
+    int limit = 100,
+  }) async {
+    return syncQueueDao.getPendingForUser(userId, limit: limit);
+  }
+
+  Future<List<Map<String, Object?>>> getQuarantinedQueue({int limit = 100}) {
+    return syncQueueDao.getQuarantined(limit: limit);
+  }
+
+  Future<int> claimQuarantinedQueueItem(String queueId, String userId) {
+    return syncQueueDao.claimQuarantinedItemForUser(id: queueId, userId: userId);
+  }
+
+  Future<void> saveSyncSummary(
+    String userId,
+    Map<String, dynamic> summary,
+  ) async {
+    final db = await database;
+    await db.insert('app_meta', {
+      'key': 'sync_last_summary:$userId',
+      'value': jsonEncode(summary),
+      'updated_at': _utcNow(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<String, dynamic>?> getSyncSummary(String userId) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_meta',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['sync_last_summary:$userId'],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(rows.first['value']! as String);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> savePendingCloudinaryConfirm(
+    String userId,
+    String scanId,
+    Map<String, dynamic> confirmPayload,
+  ) async {
+    final db = await database;
+    await db.insert('app_meta', {
+      'key': 'pending_cloudinary_confirm:$userId:$scanId',
+      'value': jsonEncode(confirmPayload),
+      'updated_at': _utcNow(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<String, dynamic>?> getPendingCloudinaryConfirm(
+    String userId,
+    String scanId,
+  ) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_meta',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: ['pending_cloudinary_confirm:$userId:$scanId'],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(rows.first['value']! as String);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearPendingCloudinaryConfirm(
+    String userId,
+    String scanId,
+  ) async {
+    final db = await database;
+    await db.delete(
+      'app_meta',
+      where: 'key = ?',
+      whereArgs: ['pending_cloudinary_confirm:$userId:$scanId'],
+    );
+  }
+
+  Future<int> markPlantAsSynced(String plantId, String userId) async {
+    final db = await database;
+    return db.update(
+      'plants',
+      {'sync_status': 'synced'},
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [plantId, userId],
+    );
+  }
+
+  Future<Map<String, String?>> getSyncCursors(String userId) async {
+    final db = await database;
+    final rows = await db.query(
+      'app_meta',
+      where: 'key IN (?, ?)',
+      whereArgs: ['sync_plant_cursor:$userId', 'sync_scan_cursor:$userId'],
+    );
+    String? plantCursor;
+    String? scanCursor;
+    for (final row in rows) {
+      if (row['key'] == 'sync_plant_cursor:$userId') {
+        plantCursor = row['value'] as String?;
+      } else if (row['key'] == 'sync_scan_cursor:$userId') {
+        scanCursor = row['value'] as String?;
+      }
+    }
+    return {'plant': plantCursor, 'scan': scanCursor};
+  }
+
+  Future<void> saveSyncCursors(
+    String userId, {
+    String? plantCursor,
+    String? scanCursor,
+  }) async {
+    final db = await database;
+    final now = _utcNow();
+    await db.transaction((txn) async {
+      if (plantCursor != null && plantCursor.isNotEmpty) {
+        await txn.insert('app_meta', {
+          'key': 'sync_plant_cursor:$userId',
+          'value': plantCursor,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      if (scanCursor != null && scanCursor.isNotEmpty) {
+        await txn.insert('app_meta', {
+          'key': 'sync_scan_cursor:$userId',
+          'value': scanCursor,
+          'updated_at': now,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+  }
+
+  Future<void> applyPulledPlant(
+    Map<String, dynamic> serverPlant,
+    String userId,
+  ) async {
+    final id = (serverPlant['id_tanaman'] ?? serverPlant['id'] ?? '') as String;
+    if (id.isEmpty) return;
+
+    final db = await database;
+    final deletedAt = _normalizeIso(serverPlant['deleted_at'] as String?);
+    final serverUpdatedAt =
+        _normalizeIso(serverPlant['updated_at'] as String?) ?? _utcNow();
+    final createdAt =
+        _normalizeIso(serverPlant['created_at'] as String?) ?? serverUpdatedAt;
+
+    await db.transaction((txn) async {
+      final existing = await txn.query(
+        'plants',
+        where: 'id = ? AND user_id = ?',
+        whereArgs: [id, userId],
+        limit: 1,
+      );
+
+      if (deletedAt != null) {
+        if (existing.isNotEmpty) {
+          await txn.update(
+            'plants',
+            {'deleted_at': deletedAt, 'updated_at': serverUpdatedAt},
+            where: 'id = ? AND user_id = ?',
+            whereArgs: [id, userId],
+          );
+        }
+        await syncQueueDao.remove(
+          entityType: 'plant',
+          entityId: id,
+          operation: 'upsert',
+          executor: txn,
+        );
+        return;
+      }
+
+      if (existing.isNotEmpty) {
+        final localDeleted = existing.first['deleted_at'] as String?;
+        final localUpdated = existing.first['updated_at'] as String?;
+        // Delete-Wins atau local lebih baru -> jangan timpa secara diam-diam
+        if (localDeleted != null) return;
+        if (localUpdated != null && localUpdated.compareTo(serverUpdatedAt) > 0) {
+          return;
+        }
+      }
+
+      final values = <String, Object?>{
+        'id': id,
+        'user_id': userId,
+        'name': (serverPlant['nama_tanaman'] ?? '') as String,
+        'location': (serverPlant['lokasi'] ?? '') as String,
+        'planted_at':
+            _normalizeIso(serverPlant['tanggal_tanam'] as String?) ?? createdAt,
+        'last_inspection_at': _normalizeIso(
+          serverPlant['last_inspection_at'] as String?,
+        ),
+        'status': (serverPlant['status'] ?? 'Sehat') as String,
+        'note': serverPlant['catatan'] as String?,
+        'image_path': serverPlant['image_path'] as String?,
+        'sync_status': 'synced',
+        'created_at': createdAt,
+        'updated_at': serverUpdatedAt,
+        'deleted_at': null,
+      };
+      await txn.insert(
+        'plants',
+        values,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
+
+  Future<void> applyPulledScan(
+    Map<String, dynamic> serverScan,
+    String userId,
+  ) async {
+    final id = (serverScan['id_riwayat'] ?? serverScan['id'] ?? '') as String;
+    if (id.isEmpty) return;
+
+    final db = await database;
+    final deletedAt = _normalizeIso(serverScan['deleted_at'] as String?);
+    await db.transaction((txn) async {
+      if (deletedAt != null) {
+        await txn.delete(
+          'scans',
+          where: 'id = ? AND user_id = ?',
+          whereArgs: [id, userId],
+        );
+        await syncQueueDao.remove(
+          entityType: 'scan',
+          entityId: id,
+          operation: 'upsert',
+          executor: txn,
+        );
+        await syncQueueDao.remove(
+          entityType: 'scan',
+          entityId: id,
+          operation: 'delete',
+          executor: txn,
+        );
+        return;
+      }
+
+      final existing = await txn.query(
+        'scans',
+        where: 'id = ? AND user_id = ?',
+        whereArgs: [id, userId],
+        limit: 1,
+      );
+      final existingLocalPath = existing.isNotEmpty
+          ? (existing.first['local_image_path'] as String? ?? '')
+          : '';
+      final existingCloudUrl = existing.isNotEmpty
+          ? existing.first['cloud_image_url'] as String?
+          : null;
+      final existingSyncStatus = existing.isNotEmpty
+          ? (existing.first['sync_status'] as String? ?? 'synced')
+          : 'synced';
+      final existingUpdatedAt = existing.isNotEmpty
+          ? existing.first['updated_at'] as String?
+          : null;
+
+      final serverCloudUrl = serverScan['cloud_image_url'] as String?;
+      final effectiveCloudUrl =
+          (serverCloudUrl != null && serverCloudUrl.trim().isNotEmpty)
+          ? serverCloudUrl
+          : existingCloudUrl;
+
+      String? plantId = serverScan['id_tanaman'] as String?;
+      if (plantId != null) {
+        final plantRows = await txn.query(
+          'plants',
+          columns: ['id'],
+          where: 'id = ? AND user_id = ? AND deleted_at IS NULL',
+          whereArgs: [plantId, userId],
+          limit: 1,
+        );
+        if (plantRows.isEmpty) {
+          plantId = null;
+        }
+      }
+
+      final scannedAt =
+          _normalizeIso(serverScan['tanggal_pemeriksaan'] as String?) ??
+          _utcNow();
+      final createdAt =
+          _normalizeIso(serverScan['created_at'] as String?) ?? scannedAt;
+      final updatedAt =
+          _normalizeIso(serverScan['updated_at'] as String?) ?? scannedAt;
+
+      if (existing.isNotEmpty &&
+          existingSyncStatus == 'pending' &&
+          existingUpdatedAt != null &&
+          existingUpdatedAt.compareTo(updatedAt) > 0) {
+        if (effectiveCloudUrl != null && effectiveCloudUrl != existingCloudUrl) {
+          await txn.update(
+            'scans',
+            {'cloud_image_url': effectiveCloudUrl},
+            where: 'id = ? AND user_id = ?',
+            whereArgs: [id, userId],
+          );
+        }
+        return;
+      }
+
+      await txn.insert('scans', {
+        'id': id,
+        'user_id': userId,
+        'plant_id': plantId,
+        'disease_label':
+            (serverScan['disease_label'] ?? serverScan['nama_penyakit'] ?? '')
+                as String,
+        'confidence': (serverScan['confidence_score'] as num? ?? 0).toDouble(),
+        'local_image_path': existingLocalPath,
+        'cloud_image_url': effectiveCloudUrl,
+        'notes': serverScan['catatan'] as String?,
+        'scanned_at': scannedAt,
+        'sync_status': 'synced',
+        'created_at': createdAt,
+        'updated_at': updatedAt,
+        'deleted_at': null,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  String? _normalizeIso(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final trimmed = raw.trim();
+    final candidate = trimmed.contains('T')
+        ? trimmed
+        : (trimmed.contains(' ')
+              ? '${trimmed.replaceFirst(' ', 'T')}Z'
+              : '${trimmed}T00:00:00Z');
+    return DateTime.tryParse(candidate)?.toUtc().toIso8601String() ?? trimmed;
   }
 
   Future<void> close() async {

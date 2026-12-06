@@ -185,6 +185,7 @@ class PlantDetailPage extends ConsumerWidget {
 
   Widget _buildHistoryItem(
     BuildContext context, {
+    String? scanId,
     required String title,
     required String date,
     required bool isHealthy,
@@ -218,6 +219,7 @@ class PlantDetailPage extends ConsumerWidget {
                     width: 48,
                     height: 48,
                     child: ScannedLeafImage(
+                      scanId: scanId,
                       cloudImageUrl: cloudImageUrl,
                       localPath: photoAssetPath,
                       width: 48,
@@ -317,6 +319,7 @@ class PlantDetailPage extends ConsumerWidget {
     context.pushNamed(
       'history-detail',
       extra: HistoryRecord(
+        scanId: history.id,
         plantId: plant.id,
         plantName: plant.name,
         disease: history.disease,
@@ -548,6 +551,7 @@ class PlantDetailPage extends ConsumerWidget {
               children: recentHistories.map((history) {
                 return _buildHistoryItem(
                   context,
+                  scanId: history.id,
                   title: history.disease,
                   date: history.formattedDate,
                   isHealthy: history.isHealthy,

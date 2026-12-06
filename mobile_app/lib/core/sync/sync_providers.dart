@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/datasources/remote/cloudinary_source.dart';
 import '../../data/datasources/remote/firestore_scan_source.dart';
-import '../../data/datasources/remote/scan_api_source.dart';
 import '../../features/history/data/history_data.dart';
 import '../providers/database_providers.dart';
 import '../providers/network_providers.dart';
@@ -19,25 +18,29 @@ final Provider<CloudinarySource> cloudinarySourceProvider =
 final Provider<FirestoreScanSource> firestoreScanSourceProvider =
     Provider<FirestoreScanSource>((ref) => FirestoreScanSource());
 
-final Provider<ScanApiSource> scanApiSourceProvider = Provider<ScanApiSource>(
-  (ref) => ScanApiSourceImpl(
-    ref.watch(dioProvider),
-    apiConfig: ref.watch(apiConfigProvider),
-  ),
-);
-
 final Provider<SyncManager> syncManagerProvider = Provider<SyncManager>(
-  (ref) => SyncManager(
-    cloudinarySource: ref.watch(cloudinarySourceProvider),
-    firestoreSource: ref.watch(firestoreScanSourceProvider),
-    apiSource: ref.watch(scanApiSourceProvider),
-  ),
+  (ref) {
+    final apiConfig = ref.watch(apiConfigProvider);
+    final usePhp = apiConfig.isConfigured;
+    return SyncManager(
+      cloudinarySource: null,
+      signedCloudinaryUploader: usePhp
+          ? ref.watch(cloudinarySourceProvider)
+          : null,
+      firestoreSource: null,
+      apiSource: ref.watch(scanApiSourceProvider),
+      syncApiSource: usePhp ? ref.watch(syncApiSourceProvider) : null,
+      apiConfig: apiConfig,
+    );
+  },
 );
 
 /// Memicu sinkronisasi otomatis ketika user login atau koneksi internet kembali aktif.
 final Provider<void> autoSyncCoordinatorProvider = Provider<void>((ref) {
   final userId = ref.watch(currentUserIdProvider);
-  if (userId == 'user-local' || Firebase.apps.isEmpty) {
+  final apiConfig = ref.watch(apiConfigProvider);
+  if (userId == 'user-local' ||
+      (!apiConfig.isConfigured && Firebase.apps.isEmpty)) {
     return;
   }
 
