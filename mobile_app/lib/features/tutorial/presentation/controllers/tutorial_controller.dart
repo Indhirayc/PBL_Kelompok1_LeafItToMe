@@ -24,6 +24,7 @@ class TutorialController {
   String? _activeUserId;
   bool _hasPlants = false;
   void Function(String routeName)? _navigateCallback;
+  Future<void> Function()? _onCompletedCallback;
   int _renderEpoch = 0;
 
   bool get isRunning => _overlayEntry != null;
@@ -46,7 +47,7 @@ class TutorialController {
   bool _isDashboardRoute(BuildContext context) {
     final router = GoRouter.maybeOf(context);
     if (router == null) return true;
-    final path = router.routeInformationProvider.value.uri.path;
+    final path = router.routerDelegate.currentConfiguration.uri.path;
     return path == '/home';
   }
 
@@ -55,12 +56,34 @@ class TutorialController {
     BuildContext context, {
     required String userId,
     bool hasPlants = false,
+    bool? serverCompleted,
+    Future<bool?> Function()? resolveServerCompleted,
     void Function(String routeName)? onNavigate,
+    Future<void> Function()? onCompleted,
   }) async {
     if (userId == 'user-local' || userId.trim().isEmpty) return;
     if (!_isDashboardRoute(context)) return;
     if (isRunning || _checkedInSession.contains(userId)) return;
     _checkedInSession.add(userId);
+
+    bool? effectiveServerCompleted = serverCompleted;
+    if (effectiveServerCompleted == null && resolveServerCompleted != null) {
+      try {
+        effectiveServerCompleted = await resolveServerCompleted();
+      } catch (_) {}
+      if (!context.mounted || isRunning || !_isDashboardRoute(context)) {
+        return;
+      }
+      if (effectiveServerCompleted == null) {
+        _checkedInSession.remove(userId);
+        return;
+      }
+    }
+
+    if (effectiveServerCompleted == true) {
+      await _storage.markTutorialCompleted(userId);
+      return;
+    }
 
     final completed = await _storage.hasCompletedTutorial(userId);
     if (completed ||
@@ -75,6 +98,7 @@ class TutorialController {
       userId: userId,
       hasPlants: hasPlants,
       onNavigate: onNavigate,
+      onCompleted: onCompleted,
     );
   }
 
@@ -84,6 +108,7 @@ class TutorialController {
     required String userId,
     bool hasPlants = false,
     void Function(String routeName)? onNavigate,
+    Future<void> Function()? onCompleted,
   }) async {
     dismiss();
     if (!context.mounted) return;
@@ -96,6 +121,7 @@ class TutorialController {
     _activeUserId = userId;
     _hasPlants = hasPlants;
     _navigateCallback = onNavigate;
+    _onCompletedCallback = onCompleted;
     _currentIndex = 0;
 
     await _showStep(0);
@@ -121,9 +147,13 @@ class TutorialController {
 
   Future<void> _completeAndClose() async {
     final userId = _activeUserId;
+    final onCompleted = _onCompletedCallback;
     dismiss();
     if (userId != null && userId != 'user-local') {
       await _storage.markTutorialCompleted(userId);
+      if (onCompleted != null) {
+        await onCompleted();
+      }
     }
   }
 

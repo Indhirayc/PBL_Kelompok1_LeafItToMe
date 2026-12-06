@@ -213,6 +213,7 @@ final class AuthService
             'email' => $user['email'],
             'no_telepon' => $user['no_telepon'] ?? '',
             'foto_profil' => $user['foto_profil'] ?? '',
+            'tutorial_completed' => !empty($user['tutorial_completed_at']),
             'role' => $user['role'] ?? 'user',
             'created_at' => $this->toIso8601((string) $user['created_at']),
             'updated_at' => $this->toIso8601((string) $user['updated_at']),
