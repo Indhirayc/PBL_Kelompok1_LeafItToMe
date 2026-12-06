@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -415,7 +416,7 @@ class AppDatabase {
       SELECT s.*, p.name AS plant_name, p.location AS plant_location
       FROM scans s
       LEFT JOIN plants p ON p.id = s.plant_id AND p.user_id = s.user_id
-      WHERE s.user_id = ?
+      WHERE s.user_id = ? AND s.deleted_at IS NULL
       ORDER BY s.scanned_at DESC
       ''',
       [userId],
@@ -433,7 +434,7 @@ class AppDatabase {
       SELECT s.*, p.name AS plant_name, p.location AS plant_location
       FROM scans s
       LEFT JOIN plants p ON p.id = s.plant_id AND p.user_id = s.user_id
-      WHERE s.plant_id = ? AND s.user_id = ?
+      WHERE s.plant_id = ? AND s.user_id = ? AND s.deleted_at IS NULL
       ORDER BY s.scanned_at DESC
       ''',
       [plantId, userId],
@@ -445,7 +446,7 @@ class AppDatabase {
     final db = await database;
     final result = await db.query(
       'scans',
-      where: 'user_id = ? AND sync_status = ?',
+      where: 'user_id = ? AND deleted_at IS NULL AND sync_status = ?',
       whereArgs: [userId, 'pending'],
       orderBy: 'scanned_at',
     );
@@ -458,45 +459,143 @@ class AppDatabase {
     return result.map(GuideContentModel.fromMap).toList();
   }
 
-  Future<int> deleteScan(String id) async {
+  /// Penghapusan histori lokal saja (tanpa menghapus data yang sudah tersinkron di server).
+  /// Jika scan sudah pernah tersinkronisasi, menandai agar pull login berikutnya
+  /// mereset cursor scan dan memulihkan data aktif dari server.
+  Future<int> deleteScanLocally(String id, {String? userId}) async {
     final db = await database;
     return db.transaction((txn) async {
+      final whereClause = userId != null ? 'id = ? AND user_id = ?' : 'id = ?';
+      final whereArgs = userId != null ? [id, userId] : [id];
+      final existing = await txn.query(
+        'scans',
+        columns: ['user_id', 'sync_status'],
+        where: whereClause,
+        whereArgs: whereArgs,
+        limit: 1,
+      );
+      final deleted = await txn.delete(
+        'scans',
+        where: whereClause,
+        whereArgs: whereArgs,
+      );
+      if (deleted > 0 && existing.isNotEmpty) {
+        final ownerId = existing.first['user_id'] as String?;
+        final syncStatus = existing.first['sync_status'] as String?;
+        if (syncStatus == 'pending') {
+          await syncQueueDao.remove(
+            entityType: 'scan',
+            entityId: id,
+            operation: 'upsert',
+            userId: ownerId,
+            executor: txn,
+          );
+        } else if (ownerId != null &&
+            ownerId.isNotEmpty &&
+            ownerId != 'user-local') {
+          await txn.insert('app_meta', {
+            'key': 'scan_resync_on_login:$ownerId',
+            'value': '1',
+            'updated_at': _utcNow(),
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        debugPrint(
+          '[ScanSync] deleteScanLocally id=$id owner=$ownerId '
+          'syncStatus=$syncStatus resyncFlag=${syncStatus != 'pending'}',
+        );
+      }
+      return deleted;
+    });
+  }
+
+  /// Penghapusan permanen: menghapus dari SQLite dan mengantrekan soft-delete ke server.
+  Future<int> deleteScanPermanently(String id, {String? userId}) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final whereClause = userId != null ? 'id = ? AND user_id = ?' : 'id = ?';
+      final whereArgs = userId != null ? [id, userId] : [id];
       final existing = await txn.query(
         'scans',
         columns: ['user_id'],
-        where: 'id = ?',
-        whereArgs: [id],
+        where: whereClause,
+        whereArgs: whereArgs,
         limit: 1,
       );
-      final deleted = await txn.delete('scans', where: 'id = ?', whereArgs: [id]);
+      final deleted = await txn.delete(
+        'scans',
+        where: whereClause,
+        whereArgs: whereArgs,
+      );
+      final ownerId = existing.isNotEmpty
+          ? existing.first['user_id'] as String?
+          : userId;
       await syncQueueDao.remove(
         entityType: 'scan',
         entityId: id,
         operation: 'upsert',
+        userId: ownerId,
         executor: txn,
       );
-      if (deleted > 0 && existing.isNotEmpty) {
-        final userId = existing.first['user_id'] as String?;
-        if (userId != null && userId.isNotEmpty && userId != 'user-local') {
-          final now = _utcNow();
-          await syncQueueDao.enqueue(
-            entityType: 'scan',
-            entityId: id,
-            operation: 'delete',
-            userId: userId,
-            payload: jsonEncode({
-              'id_riwayat': id,
-              'user_id': userId,
-              'operation': 'delete',
-              'deleted_at': now,
-              'updated_at': now,
-            }),
-            executor: txn,
-          );
-        }
+      if (deleted > 0 &&
+          ownerId != null &&
+          ownerId.isNotEmpty &&
+          ownerId != 'user-local') {
+        final now = _utcNow();
+        await syncQueueDao.enqueue(
+          entityType: 'scan',
+          entityId: id,
+          operation: 'delete',
+          userId: ownerId,
+          payload: jsonEncode({
+            'id_riwayat': id,
+            'user_id': ownerId,
+            'operation': 'delete',
+            'deleted_at': now,
+            'updated_at': now,
+          }),
+          executor: txn,
+        );
       }
       return deleted;
     });
+  }
+
+  /// Default aman: hanya menghapus histori di perangkat lokal tanpa menghapus data server.
+  Future<int> deleteScan(String id) => deleteScanLocally(id);
+
+  /// Jika sebelumnya terjadi penghapusan lokal pada data tersinkronisasi,
+  /// reset `sync_scan_cursor` sebelum pull agar server mengirim ulang data aktif.
+  /// Flag `scan_resync_on_login` baru dihapus setelah pull selesai penuh tanpa error.
+  Future<void> resetScanCursorIfResyncNeeded(String userId) async {
+    if (userId == 'user-local' || userId.isEmpty) return;
+    final db = await database;
+    final flagKey = 'scan_resync_on_login:$userId';
+    final rows = await db.query(
+      'app_meta',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [flagKey],
+      limit: 1,
+    );
+    final needed = rows.isNotEmpty && rows.first['value'] == '1';
+    debugPrint('[ScanSync] resetScanCursorIfResyncNeeded user=$userId needed=$needed');
+    if (!needed) return;
+    await db.delete(
+      'app_meta',
+      where: 'key = ?',
+      whereArgs: ['sync_scan_cursor:$userId'],
+    );
+  }
+
+  Future<void> markScanResyncCompleted(String userId) async {
+    if (userId == 'user-local' || userId.isEmpty) return;
+    final db = await database;
+    await db.delete(
+      'app_meta',
+      where: 'key = ?',
+      whereArgs: ['scan_resync_on_login:$userId'],
+    );
+    debugPrint('[ScanSync] markScanResyncCompleted user=$userId');
   }
 
   Future<int> markAsSynced(String id, String? cloudImageUrl) async {
@@ -970,8 +1069,8 @@ class AppDatabase {
 
       if (existing.isNotEmpty &&
           existingSyncStatus == 'pending' &&
-          existingUpdatedAt != null &&
-          existingUpdatedAt.compareTo(updatedAt) > 0) {
+          (existingUpdatedAt == null ||
+              existingUpdatedAt.compareTo(updatedAt) >= 0)) {
         if (effectiveCloudUrl != null && effectiveCloudUrl != existingCloudUrl) {
           await txn.update(
             'scans',

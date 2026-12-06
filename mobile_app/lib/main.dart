@@ -14,6 +14,7 @@ import 'app/theme/app_colors.dart';
 import 'app/theme/app_theme.dart';
 import 'app/theme/theme_provider.dart';
 import 'core/auth/auth_session_storage.dart';
+import 'core/cache/persistent_image_cache.dart';
 import 'core/network/api_config.dart';
 import 'core/providers/auth_providers.dart';
 import 'core/services/notification_service.dart';
@@ -108,6 +109,8 @@ void main() async {
   } catch (e, stackTrace) {
     debugPrint('Inisialisasi notifikasi gagal: $e\n$stackTrace');
   }
+
+  await PersistentImageCache.instance.warmUp();
 
   runApp(const ProviderScope(child: MyApp()));
 }

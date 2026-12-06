@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/core/cache/cached_network_image_view.dart';
 import 'package:mobile_app/core/network/api_config.dart';
 import 'package:mobile_app/core/providers/database_providers.dart';
 import 'package:mobile_app/core/sync/sync_manager.dart';
@@ -211,7 +212,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage),
+      find.byWidgetPredicate(
+        (w) =>
+            w is CachedNetworkImageView &&
+            w.imageUrl ==
+                'https://res.cloudinary.com/amoce42r/image/upload/v1/leafittome/plants/usr_1/plant_abc.jpg',
+      ),
       findsOneWidget,
     );
     expect(find.byIcon(Icons.eco_rounded), findsNWidgets(2));
@@ -262,9 +268,8 @@ void main() {
     expect(
       find.byWidgetPredicate(
         (w) =>
-            w is Image &&
-            w.image is NetworkImage &&
-            (w.image as NetworkImage).url == _FakePlantPhotoApi.cloudUrl,
+            w is CachedNetworkImageView &&
+            w.imageUrl == _FakePlantPhotoApi.cloudUrl,
       ),
       findsOneWidget,
     );

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/core/auth/auth_session_storage.dart';
+import 'package:mobile_app/core/cache/cached_network_image_view.dart';
 import 'package:mobile_app/core/errors/exceptions.dart';
 import 'package:mobile_app/core/network/api_client.dart';
 import 'package:mobile_app/core/network/api_config.dart';
@@ -632,7 +633,10 @@ void main() {
         expect(phpBytesCalled, isTrue);
         expect(
           find.byWidgetPredicate(
-            (w) => w is Image && w.image is NetworkImage,
+            (w) =>
+                w is CachedNetworkImageView &&
+                w.imageUrl ==
+                    'https://res.cloudinary.com/amoce42r/image/upload/v1/leafittome/scans/user-a/scan_pub.jpg',
           ),
           findsOneWidget,
         );

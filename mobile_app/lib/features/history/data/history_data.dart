@@ -356,11 +356,28 @@ abstract final class HistoryData {
   /// Data contoh di atas tetap dipakai bila database kosong/gagal dimuat.
   static final Set<String> _cloudSyncedUserIds = {};
 
+  static bool hasCloudSynced(String userId) =>
+      _cloudSyncedUserIds.contains(userId);
+
+  static void markCloudSynced(String userId) {
+    if (userId != 'user-local' && userId.isNotEmpty) {
+      _cloudSyncedUserIds.add(userId);
+    }
+  }
+
   /// Membersihkan cache sesi di memori saat logout tanpa menghapus data SQLite.
   static void clearSessionCache() {
     _cloudSyncedUserIds.clear();
     records.clear();
     plants.clear();
+  }
+
+  /// Menghapus satu record riwayat dari cache memori saat ini.
+  static void removeRecord(String id, {String? userId}) {
+    records.removeWhere(
+      (record) =>
+          record.id == id && (userId == null || record.userId == userId),
+    );
   }
 
   static Future<void> loadPersistedRecords({
@@ -376,11 +393,22 @@ abstract final class HistoryData {
 
       final repo = scanRepository ?? ScanRepository();
       if (!_cloudSyncedUserIds.contains(userId)) {
-        await repo.restoreCloudScans(userId);
-        _cloudSyncedUserIds.add(userId);
+        if (scanRepository != null) {
+          final restoredOk = await repo.restoreCloudScansWithResult(userId);
+          if (restoredOk) {
+            _cloudSyncedUserIds.add(userId);
+          }
+        } else {
+          await repo.restoreCloudScans(userId);
+          _cloudSyncedUserIds.add(userId);
+        }
       }
 
       final scans = await repo.getUserHistory(userId);
+      debugPrint(
+        '[ScanSync] HistoryData.loadPersistedRecords user=$userId '
+        'sqliteScans=${scans.length} cloudSynced=${_cloudSyncedUserIds.contains(userId)}',
+      );
       final indexById = <String, int>{};
       for (var i = 0; i < records.length; i++) {
         if (records[i].userId == userId) {

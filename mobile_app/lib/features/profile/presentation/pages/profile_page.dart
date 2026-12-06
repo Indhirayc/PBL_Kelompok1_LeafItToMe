@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
 import '../../../../app/theme/theme_provider.dart';
+import '../../../../core/cache/cached_network_image_view.dart';
 import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/widgets/app_content_layout.dart';
@@ -321,13 +322,12 @@ class ProfilePage extends ConsumerWidget {
               _buildFallbackLogo(context),
         );
       } else if (_hasRenderablePhoto(photoURL)) {
-        return Image.network(
-          photoURL,
+        return CachedNetworkImageView(
+          imageUrl: photoURL,
           width: 72,
           height: 72,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) =>
-              _buildFallbackLogo(context),
+          fallbackBuilder: _buildFallbackLogo,
         );
       }
     }

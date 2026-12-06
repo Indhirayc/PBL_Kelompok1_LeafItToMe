@@ -315,7 +315,13 @@ class SyncManager {
       var cursors = await _localDb.getSyncCursors(userId);
       var plantCursor = cursors['plant'];
       var scanCursor = cursors['scan'];
+      final startedFullScanPull = scanCursor == null || scanCursor.isEmpty;
       var guard = 0;
+      var completedAllPages = false;
+      debugPrint(
+        '[ScanSync] pull start user=$userId '
+        'plantCursor=$plantCursor scanCursor=$scanCursor',
+      );
 
       while (guard < 50) {
         guard++;
@@ -324,6 +330,11 @@ class SyncManager {
             plantCursor: plantCursor,
             scanCursor: scanCursor,
           ),
+        );
+        debugPrint(
+          '[ScanSync] pull page=$guard user=$userId '
+          'plants=${pullRes.plants.length} scans=${pullRes.scans.length} '
+          'hasMore=${pullRes.hasMore} nextScanCursor=${pullRes.nextScanCursor}',
         );
 
         for (final plant in pullRes.plants) {
@@ -343,9 +354,16 @@ class SyncManager {
           scanCursor: scanCursor,
         );
 
-        if (!pullRes.hasMore) break;
+        if (!pullRes.hasMore) {
+          completedAllPages = true;
+          break;
+        }
+      }
+      if (completedAllPages && startedFullScanPull) {
+        await _localDb.markScanResyncCompleted(userId);
       }
     } catch (error) {
+      debugPrint('[ScanSync] pull error user=$userId error=$error');
       errors.add('Pull gagal: ${_sanitizeError(error)}');
     }
 

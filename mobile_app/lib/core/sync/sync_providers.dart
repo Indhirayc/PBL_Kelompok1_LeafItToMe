@@ -58,6 +58,12 @@ final NotifierProvider<SyncRevisionNotifier, int> syncRevisionProvider =
 
 /// Memicu sinkronisasi otomatis ketika user login atau koneksi internet kembali aktif.
 final Provider<void> autoSyncCoordinatorProvider = Provider<void>((ref) {
+  ref.listen<String>(currentUserIdProvider, (previous, next) {
+    if (previous != null && previous != 'user-local' && next == 'user-local') {
+      unawaited(ref.read(databaseProvider).resetScanCursorIfResyncNeeded(previous));
+    }
+  });
+
   final userId = ref.watch(currentUserIdProvider);
   final apiConfig = ref.watch(apiConfigProvider);
   if (userId == 'user-local' ||
@@ -73,7 +79,18 @@ final Provider<void> autoSyncCoordinatorProvider = Provider<void>((ref) {
       final results = await connectivity.checkConnectivity();
       final isOnline = results.any((r) => r != ConnectivityResult.none);
       if (!isOnline) return;
+      if (!HistoryData.hasCloudSynced(userId)) {
+        await ref.read(databaseProvider).resetScanCursorIfResyncNeeded(userId);
+      }
       final result = await syncManager.syncPendingRecords(userId);
+      final pullFailed = result.errors.any((e) => e.startsWith('Pull gagal:'));
+      debugPrint(
+        '[ScanSync] autoSync user=$userId pulled=${result.pulledCount} '
+        'pushed=${result.syncedIds.length} pullFailed=$pullFailed',
+      );
+      if (!pullFailed) {
+        HistoryData.markCloudSynced(userId);
+      }
       if (result.syncedIds.isNotEmpty) {
         HistoryData.markScansSynced(userId: userId, scanIds: result.syncedIds);
       }

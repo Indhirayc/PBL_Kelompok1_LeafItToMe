@@ -409,7 +409,21 @@ class _EditPlantPageState extends ConsumerState<EditPlantPage> {
                               ],
                             ),
                             child: ClipOval(
-                              child: avatarImage != null
+                              child: _selectedImage == null &&
+                                      !_imageRemoved &&
+                                      isPlantNetworkImageUrl(_existingImagePath)
+                                  ? buildPlantPhotoOrFallback(
+                                      imagePath: _existingImagePath,
+                                      size: 90,
+                                      fallback: Center(
+                                        child: Icon(
+                                          Icons.spa_rounded,
+                                          color: colorScheme.primary,
+                                          size: 42,
+                                        ),
+                                      ),
+                                    )
+                                  : avatarImage != null
                                   ? Image(
                                       image: avatarImage,
                                       width: 90,

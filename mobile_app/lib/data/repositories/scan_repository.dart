@@ -59,29 +59,44 @@ class ScanRepository {
   /// Memulihkan riwayat scan tersinkron dari PHP backend (atau Firestore) ke SQLite lokal
   /// tanpa menimpa data lokal yang masih pending.
   Future<void> restoreCloudScans(String userId) async {
-    if (userId == 'user-local') return;
+    await restoreCloudScansWithResult(userId);
+  }
+
+  /// Sama seperti [restoreCloudScans], mengembalikan `true` hanya jika pull
+  /// berhasil diselesaikan tanpa error agar status sesi tidak ditandai terlalu awal.
+  Future<bool> restoreCloudScansWithResult(String userId) async {
+    if (userId == 'user-local') return false;
 
     if (_syncManager.usesPhpSync) {
       try {
-        await _syncManager.syncPendingRecords(userId);
+        await _localDb.resetScanCursorIfResyncNeeded(userId);
+        final res = await _syncManager.syncPendingRecords(userId);
+        final pullFailed = res.errors.any((e) => e.startsWith('Pull gagal:'));
+        debugPrint(
+          '[ScanSync] restoreCloudScans user=$userId pulled=${res.pulledCount} '
+          'pushed=${res.syncedIds.length} pullFailed=$pullFailed',
+        );
+        return !pullFailed;
       } catch (error, stackTrace) {
         debugPrint(
           'Gagal memulihkan riwayat scan dari server PHP: $error\n$stackTrace',
         );
+        return false;
       }
-      return;
     }
 
-    if (_firestoreSource == null && Firebase.apps.isEmpty) return;
+    if (_firestoreSource == null && Firebase.apps.isEmpty) return false;
 
     try {
       final source = _firestoreSource ?? FirestoreScanSource();
       final cloudScans = await source.getUserScans(userId);
       await _localDb.insertMissingScans(cloudScans);
+      return true;
     } catch (error, stackTrace) {
       debugPrint(
         'Gagal memulihkan riwayat scan dari cloud: $error\n$stackTrace',
       );
+      return false;
     }
   }
 
@@ -101,6 +116,26 @@ class ScanRepository {
   }
 
   Future<void> deleteScan(String id) async {
-    await _localDb.deleteScan(id);
+    await _localDb.deleteScanLocally(id);
+  }
+
+  Future<int> deleteScanLocally(String id, {String? userId}) {
+    return _localDb.deleteScanLocally(id, userId: userId);
+  }
+
+  Future<int> deleteScanPermanently(String id, {String? userId}) async {
+    final deleted = await _localDb.deleteScanPermanently(id, userId: userId);
+    if (deleted > 0 &&
+        userId != null &&
+        userId.isNotEmpty &&
+        userId != 'user-local' &&
+        _syncManager.usesPhpSync) {
+      try {
+        await _syncManager.syncPendingRecords(userId);
+      } catch (e) {
+        debugPrint('Hapus permanen diantrekan untuk sync berikutnya: $e');
+      }
+    }
+    return deleted;
   }
 }

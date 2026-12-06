@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/cache/cached_network_image_view.dart';
+import '../../../core/cache/persistent_image_cache.dart';
 import '../../../core/providers/database_providers.dart';
 import '../../../core/utils/signed_photo_url_cache.dart';
 import '../../../data/datasources/remote/scan_api_source.dart';
@@ -100,43 +103,39 @@ class ScannedLeafImage extends StatelessWidget {
   }
 
   Widget _buildNetworkImage(BuildContext context, String url) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Image.network(
-      url,
+    return CachedNetworkImageView(
+      imageUrl: url,
       width: width,
       height: height,
       fit: fit,
-      loadingBuilder: (context, child, loadingProgress) {
-        if (loadingProgress == null) return child;
-        return Container(
-          width: width,
-          height: height,
-          color: colorScheme.surfaceContainerHigh,
-          child: Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colorScheme.primary,
-              ),
-            ),
-          ),
-        );
-      },
-      errorBuilder: (context, error, stackTrace) => _buildFallback(),
+      fallbackBuilder: (_) => _buildFallback(),
     );
   }
 
   Widget _buildAuthenticatedPhpImage(BuildContext context, String scanId) {
-    Future<Uint8List> loadBytes() {
-      if (authenticatedBytesLoader != null) {
-        return authenticatedBytesLoader!(scanId);
+    final cacheKey = 'php://scan/$scanId';
+    final container = authenticatedBytesLoader == null
+        ? ProviderScope.containerOf(context, listen: false)
+        : null;
+    Future<Uint8List> loadBytes() async {
+      final cached = await PersistentImageCache.instance.getCachedFile(
+        cacheKey,
+      );
+      if (cached != null) {
+        return cached.readAsBytes();
       }
-      final container = ProviderScope.containerOf(context, listen: false);
-      return container.read(scanApiSourceProvider).fetchScanImageBytes(scanId);
+      final Uint8List bytes;
+      if (authenticatedBytesLoader != null) {
+        bytes = await authenticatedBytesLoader!(scanId);
+      } else {
+        bytes = await container!
+            .read(scanApiSourceProvider)
+            .fetchScanImageBytes(scanId);
+      }
+      if (bytes.isNotEmpty) {
+        unawaited(PersistentImageCache.instance.putBytes(cacheKey, bytes));
+      }
+      return bytes;
     }
 
     return FutureBuilder<Uint8List>(
@@ -181,6 +180,7 @@ class ScannedLeafImage extends StatelessWidget {
         }
         return _PrivateCloudinaryImage(
           scanId: effectiveScanId,
+          cloudImageUrl: cloud,
           userId: userId,
           width: width,
           height: height,
@@ -262,6 +262,7 @@ class ScannedLeafImage extends StatelessWidget {
 class _PrivateCloudinaryImage extends StatefulWidget {
   const _PrivateCloudinaryImage({
     required this.scanId,
+    required this.cloudImageUrl,
     required this.userId,
     required this.width,
     required this.height,
@@ -273,6 +274,7 @@ class _PrivateCloudinaryImage extends StatefulWidget {
   });
 
   final String scanId;
+  final String cloudImageUrl;
   final String? userId;
   final double? width;
   final double? height;
@@ -293,6 +295,7 @@ class _PrivateCloudinaryImage extends StatefulWidget {
 
 class _PrivateCloudinaryImageState extends State<_PrivateCloudinaryImage> {
   String? _resolvedUrl;
+  File? _cachedFile;
   bool _isLoading = true;
   bool _hasError = false;
   bool _retriedAfterError = false;
@@ -307,8 +310,10 @@ class _PrivateCloudinaryImageState extends State<_PrivateCloudinaryImage> {
   void didUpdateWidget(covariant _PrivateCloudinaryImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.scanId != widget.scanId ||
+        oldWidget.cloudImageUrl != widget.cloudImageUrl ||
         oldWidget.userId != widget.userId) {
       _retriedAfterError = false;
+      _cachedFile = null;
       _loadSignedUrl(forceRefresh: false);
     }
   }
@@ -357,6 +362,21 @@ class _PrivateCloudinaryImageState extends State<_PrivateCloudinaryImage> {
       _isLoading = true;
       _hasError = false;
     });
+
+    if (!forceRefresh) {
+      final cachedFile = await PersistentImageCache.instance.getCachedFile(
+        widget.cloudImageUrl,
+      );
+      if (!mounted) return;
+      if (cachedFile != null) {
+        setState(() {
+          _cachedFile = cachedFile;
+          _isLoading = false;
+          _hasError = false;
+        });
+        return;
+      }
+    }
 
     final userId = _resolveUserId();
     final cache = _resolveCache();
@@ -427,6 +447,19 @@ class _PrivateCloudinaryImageState extends State<_PrivateCloudinaryImage> {
       );
     }
 
+    if (_cachedFile != null) {
+      return Image.file(
+        _cachedFile!,
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        errorBuilder: (context, error, stackTrace) {
+          unawaited(PersistentImageCache.instance.evict(widget.cloudImageUrl));
+          return widget.fallback;
+        },
+      );
+    }
+
     final url = _resolvedUrl;
     if (_hasError || url == null || url.isEmpty) {
       return widget.fallback;
@@ -440,48 +473,13 @@ class _PrivateCloudinaryImageState extends State<_PrivateCloudinaryImage> {
       );
     }
 
-    final colorScheme = Theme.of(context).colorScheme;
-    return Image.network(
-      url,
+    return CachedNetworkImageView(
+      imageUrl: url,
+      cacheKeyUrl: widget.cloudImageUrl,
       width: widget.width,
       height: widget.height,
       fit: widget.fit,
-      loadingBuilder: (context, child, loadingProgress) {
-        if (loadingProgress == null) return child;
-        return Container(
-          width: widget.width,
-          height: widget.height,
-          color: colorScheme.surfaceContainerHigh,
-          child: Center(
-            child: SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colorScheme.primary,
-              ),
-            ),
-          ),
-        );
-      },
-      errorBuilder: (context, error, stackTrace) {
-        if (!_retriedAfterError) {
-          _handleImageLoadError();
-          return Container(
-            width: widget.width,
-            height: widget.height,
-            color: colorScheme.surfaceContainerHigh,
-            child: const Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          );
-        }
-        return widget.fallback;
-      },
+      fallbackBuilder: (_) => widget.fallback,
     );
   }
 }

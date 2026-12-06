@@ -317,6 +317,7 @@ abstract final class AppRouter {
 
             return HistoryDetailPage(
               record: HistoryRecord(
+                scanId: record.id,
                 plantId: record.plantId,
                 plantName:
                     selectedPlant?.name ?? record.plantName ?? 'Tanaman Tomat',

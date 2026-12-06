@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/providers/database_providers.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+import '../../history/data/history_data.dart';
 import '../../history/widgets/scanned_leaf_image.dart';
 
 class HistoryRecord {
@@ -37,7 +41,7 @@ class HistoryRecord {
   final String? cloudImageUrl;
 }
 
-class HistoryDetailPage extends StatelessWidget {
+class HistoryDetailPage extends ConsumerWidget {
   const HistoryDetailPage({super.key, required this.record});
 
   final HistoryRecord record;
@@ -85,7 +89,7 @@ class HistoryDetailPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -140,12 +144,102 @@ class HistoryDetailPage extends StatelessWidget {
               if (record.note.isNotEmpty &&
                   record.note != 'Tidak ada catatan tambahan.')
                 _NoteCard(note: record.note),
+              if (record.scanId != null && record.scanId!.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  key: const Key('deleteScanHistoryButton'),
+                  onPressed: () => _showDeleteOptionsDialog(context, ref),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: colorScheme.error,
+                  ),
+                  label: Text(
+                    'Hapus Riwayat Scan',
+                    style: TextStyle(
+                      color: colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                    side: BorderSide(
+                      color: colorScheme.error.withValues(alpha: 0.5),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
       bottomNavigationBar: const MainBottomNavigation(currentIndex: 2),
     );
+  }
+
+  Future<void> _showDeleteOptionsDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final scanId = record.scanId?.trim();
+    if (scanId == null || scanId.isEmpty) return;
+
+    final theme = Theme.of(context);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus Riwayat Scan'),
+        content: const Text(
+          'Pilih cara penghapusan riwayat ini:\n\n'
+          '• Hapus Lokal: hanya menghapus dari perangkat ini. Data yang sudah tersinkron tetap aman di server dan dapat dipulihkan saat login ulang.\n'
+          '• Hapus Permanen: menghapus riwayat dari perangkat dan server.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            key: const Key('deleteLocalOnlyButton'),
+            onPressed: () => Navigator.of(dialogContext).pop('local'),
+            child: const Text('Hapus Lokal'),
+          ),
+          TextButton(
+            key: const Key('deletePermanentButton'),
+            onPressed: () => Navigator.of(dialogContext).pop('permanent'),
+            child: Text(
+              'Hapus Permanen',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+
+    final scanRepo = ref.read(scanRepositoryProvider);
+    if (choice == 'permanent') {
+      await scanRepo.deleteScanPermanently(scanId, userId: record.userId);
+    } else {
+      await scanRepo.deleteScanLocally(scanId, userId: record.userId);
+    }
+    HistoryData.removeRecord(scanId, userId: record.userId);
+    ref.read(syncRevisionProvider.notifier).bump();
+
+    if (!context.mounted) return;
+    AppFeedback.showSuccess(
+      context,
+      choice == 'permanent'
+          ? 'Riwayat scan dihapus permanen.'
+          : 'Riwayat scan dihapus dari perangkat ini.',
+    );
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      GoRouter.maybeOf(context)?.goNamed('history');
+    }
   }
 }
 

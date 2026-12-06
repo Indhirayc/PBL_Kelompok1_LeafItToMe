@@ -31,6 +31,12 @@ class _EmptyScanRepository implements ScanRepository {
   Future<void> deleteScan(String id) async {}
 
   @override
+  Future<int> deleteScanLocally(String id, {String? userId}) async => 0;
+
+  @override
+  Future<int> deleteScanPermanently(String id, {String? userId}) async => 0;
+
+  @override
   Future<List<ScanRecordModel>> getScansByPlantId(
     String plantId,
     String userId,
@@ -45,6 +51,9 @@ class _EmptyScanRepository implements ScanRepository {
 
   @override
   Future<void> restoreCloudScans(String userId) async {}
+
+  @override
+  Future<bool> restoreCloudScansWithResult(String userId) async => true;
 
   @override
   Future<void> saveScanResult(ScanRecordModel record) async {}

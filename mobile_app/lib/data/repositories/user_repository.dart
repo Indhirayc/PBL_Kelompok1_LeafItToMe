@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -200,6 +201,19 @@ class UserRepository {
     } on NetworkException {
       debugPrint('AuthSession: restoreSession offline fallback');
       return _fallbackOfflineIfAllowed(stored, now: now);
+    } on SocketException {
+      debugPrint('AuthSession: restoreSession socket offline fallback');
+      return _fallbackOfflineIfAllowed(stored, now: now);
+    } on TimeoutException {
+      debugPrint('AuthSession: restoreSession timeout offline fallback');
+      return _fallbackOfflineIfAllowed(stored, now: now);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await _clearPhpSession();
+        return AuthSessionStatus.unauthenticated;
+      }
+      debugPrint('AuthSession: restoreSession dio offline fallback');
+      return _fallbackOfflineIfAllowed(stored, now: now);
     }
   }
 
@@ -284,8 +298,18 @@ class UserRepository {
         await _clearPhpSession();
         return null;
       }
-      rethrow;
+      return session.isOfflineAllowed() ? session.user : null;
     } on NetworkException {
+      return session.isOfflineAllowed() ? session.user : null;
+    } on SocketException {
+      return session.isOfflineAllowed() ? session.user : null;
+    } on TimeoutException {
+      return session.isOfflineAllowed() ? session.user : null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await _clearPhpSession();
+        return null;
+      }
       return session.isOfflineAllowed() ? session.user : null;
     }
   }

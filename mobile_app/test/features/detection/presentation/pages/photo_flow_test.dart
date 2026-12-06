@@ -41,6 +41,9 @@ class _InMemoryScanRepository implements ScanRepository {
   Future<void> restoreCloudScans(String userId) async {}
 
   @override
+  Future<bool> restoreCloudScansWithResult(String userId) async => true;
+
+  @override
   Future<SyncBatchResult> triggerSync(String userId) async =>
       const SyncBatchResult(syncedIds: [], failedIds: []);
 
@@ -48,6 +51,17 @@ class _InMemoryScanRepository implements ScanRepository {
   Future<void> deleteScan(String id) async {
     saved.removeWhere((s) => s.id == id);
   }
+
+  @override
+  Future<int> deleteScanLocally(String id, {String? userId}) async {
+    final before = saved.length;
+    saved.removeWhere((s) => s.id == id);
+    return before - saved.length;
+  }
+
+  @override
+  Future<int> deleteScanPermanently(String id, {String? userId}) =>
+      deleteScanLocally(id, userId: userId);
 }
 
 void main() {

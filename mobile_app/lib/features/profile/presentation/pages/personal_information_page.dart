@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/cache/cached_network_image_view.dart';
 import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/utils/error_message.dart';
 import '../../../../core/widgets/app_content_layout.dart';
@@ -419,12 +420,12 @@ class _PersonalInformationPageState
         );
       } else if (Uri.tryParse(_existingPhotoUrl!)?.hasScheme ?? false) {
         avatarChild = ClipOval(
-          child: Image.network(
-            _existingPhotoUrl!,
+          child: CachedNetworkImageView(
+            imageUrl: _existingPhotoUrl!,
             width: 110,
             height: 110,
             fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) => Icon(
+            fallbackBuilder: (_) => Icon(
               Icons.person_rounded,
               color: colorScheme.primary,
               size: 56,
