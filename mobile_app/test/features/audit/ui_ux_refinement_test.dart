@@ -267,7 +267,9 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        const MaterialApp(home: PersonalInformationPage()),
+        const ProviderScope(
+          child: MaterialApp(home: PersonalInformationPage()),
+        ),
       );
 
       expect(find.text('Nama Lengkap'), findsOneWidget);

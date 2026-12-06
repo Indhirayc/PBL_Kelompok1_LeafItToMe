@@ -590,7 +590,9 @@ void main() {
     ]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(
-        const MaterialApp(home: PersonalInformationPage()),
+        const ProviderScope(
+          child: MaterialApp(home: PersonalInformationPage()),
+        ),
       );
       await tester.pumpAndSettle();
 

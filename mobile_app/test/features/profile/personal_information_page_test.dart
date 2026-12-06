@@ -11,8 +11,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(
-      const MaterialApp(
-        home: PersonalInformationPage(),
+      const ProviderScope(
+        child: MaterialApp(
+          home: PersonalInformationPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -55,8 +57,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
 
     await tester.pumpWidget(
-      const MaterialApp(
-        home: PersonalInformationPage(),
+      const ProviderScope(
+        child: MaterialApp(
+          home: PersonalInformationPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();

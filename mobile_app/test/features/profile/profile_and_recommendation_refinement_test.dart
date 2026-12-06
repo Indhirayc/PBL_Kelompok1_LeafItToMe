@@ -190,7 +190,12 @@ void main() {
         addTearDown(tester.view.reset);
 
         await tester.pumpWidget(
-          MaterialApp(theme: AppTheme.dark, home: const AccountSecurityPage()),
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.dark,
+              home: const AccountSecurityPage(),
+            ),
+          ),
         );
         await tester.pumpAndSettle();
 

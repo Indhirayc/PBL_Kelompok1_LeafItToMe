@@ -12,6 +12,7 @@ import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_feedback.dart';
+import '../../../../data/models/user_model.dart';
 import '../../../history/data/history_data.dart';
 import '../../../plants/providers/plant_provider.dart';
 import '../../../plants/widgets/plant_activity_stats_row.dart';
@@ -58,8 +59,9 @@ class ProfilePage extends ConsumerWidget {
       HistoryData.clearSessionCache();
       TutorialController.instance.clearSession();
       await LocalNotificationService.instance.cancelAll();
+      await ref.read(themeModeProvider.notifier).resetToDefault();
       if (context.mounted) {
-        context.goNamed('login');
+        context.goNamed('onboarding');
       }
     }
   }
@@ -144,16 +146,25 @@ class ProfilePage extends ConsumerWidget {
 
   Widget _buildProfileCard(BuildContext context, WidgetRef ref) {
     final userRepo = ref.watch(userRepositoryProvider);
-    final phpUser = userRepo.usesPhpAuth ? userRepo.currentSession?.user : null;
-    final auth = userRepo.usesPhpAuth ? null : _firebaseAuth();
+    final isPhp = userRepo.usesPhpAuth;
+    final initialPhpUser = isPhp ? userRepo.currentSession?.user : null;
+    final auth = isPhp ? null : _firebaseAuth();
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
-    return StreamBuilder<User?>(
-      stream: auth?.userChanges() ?? const Stream<User?>.empty(),
+    return StreamBuilder<dynamic>(
+      stream: isPhp
+          ? userRepo.authStateChanges
+          : (auth?.userChanges() ?? const Stream<User?>.empty()),
+      initialData: isPhp ? initialPhpUser : null,
       builder: (context, snapshot) {
-        final user = snapshot.data ?? auth?.currentUser;
+        final phpUser = isPhp
+            ? (snapshot.data is UserModel
+                ? snapshot.data as UserModel
+                : userRepo.currentSession?.user)
+            : null;
+        final user = isPhp ? null : (snapshot.data as User? ?? auth?.currentUser);
         final displayName = phpUser != null
             ? (phpUser.namaLengkap.trim().isNotEmpty
                 ? phpUser.namaLengkap.trim()
@@ -162,6 +173,10 @@ class ProfilePage extends ConsumerWidget {
             ? user.displayName!.trim()
             : (user?.email?.split('@').first ?? 'Pengguna');
         final email = phpUser?.email ?? user?.email ?? 'Email tidak tersedia';
+        final photoUrl = (phpUser != null && phpUser.fotoProfil.isNotEmpty)
+            ? phpUser.fotoProfil
+            : (!isPhp ? user?.photoURL : null);
+        final hasRenderablePhoto = _hasRenderablePhoto(photoUrl);
 
         return Container(
           key: const Key('profileOverviewCard'),
@@ -193,10 +208,7 @@ class ProfilePage extends ConsumerWidget {
               Container(
                 width: 72,
                 height: 72,
-                padding: (user?.photoURL != null &&
-                        user!.photoURL!.isNotEmpty &&
-                        (File(user.photoURL!).existsSync() ||
-                            (Uri.tryParse(user.photoURL!)?.hasScheme ?? false)))
+                padding: hasRenderablePhoto
                     ? EdgeInsets.zero
                     : const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -219,7 +231,7 @@ class ProfilePage extends ConsumerWidget {
                   ],
                 ),
                 child: ClipOval(
-                  child: _buildAvatarWidget(context, user?.photoURL),
+                  child: _buildAvatarWidget(context, photoUrl),
                 ),
               ),
               const SizedBox(width: 15),
@@ -284,6 +296,19 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
+  bool _hasRenderablePhoto(String? photoURL) {
+    if (photoURL == null || photoURL.isEmpty) {
+      return false;
+    }
+    if (File(photoURL).existsSync()) {
+      return true;
+    }
+    final uri = Uri.tryParse(photoURL);
+    return uri != null &&
+        uri.hasScheme &&
+        (uri.scheme == 'http' || uri.scheme == 'https');
+  }
+
   Widget _buildAvatarWidget(BuildContext context, String? photoURL) {
     if (photoURL != null && photoURL.isNotEmpty) {
       if (File(photoURL).existsSync()) {
@@ -295,7 +320,7 @@ class ProfilePage extends ConsumerWidget {
           errorBuilder: (context, error, stackTrace) =>
               _buildFallbackLogo(context),
         );
-      } else if (Uri.tryParse(photoURL)?.hasScheme ?? false) {
+      } else if (_hasRenderablePhoto(photoURL)) {
         return Image.network(
           photoURL,
           width: 72,

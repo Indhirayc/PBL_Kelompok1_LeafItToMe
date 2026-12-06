@@ -28,6 +28,19 @@ interface UserRepositoryInterface
         string $updatedAt
     ): ?array;
 
+    public function updateProfilePhoto(
+        string $idPengguna,
+        ?string $fotoProfil,
+        ?string $fotoProfilPublicId,
+        string $updatedAt
+    ): ?array;
+
+    public function updateTutorialCompleted(
+        string $idPengguna,
+        string $completedAt,
+        string $updatedAt
+    ): ?array;
+
     public function updatePasswordHash(
         string $idPengguna,
         string $passwordHash,
@@ -45,7 +58,7 @@ final class PdoUserRepository implements UserRepositoryInterface
     {
         $stmt = $this->pdo->prepare(
             'SELECT id_pengguna, nama, email, no_telepon, foto_profil,
-                    password_hash, role, created_at, updated_at, deleted_at
+                    foto_profil_public_id, tutorial_completed_at, password_hash, role, created_at, updated_at, deleted_at
              FROM pengguna
              WHERE LOWER(email) = LOWER(:email) AND deleted_at IS NULL
              LIMIT 1'
@@ -59,7 +72,7 @@ final class PdoUserRepository implements UserRepositoryInterface
     {
         $stmt = $this->pdo->prepare(
             'SELECT id_pengguna, nama, email, no_telepon, foto_profil,
-                    role, created_at, updated_at, deleted_at
+                    foto_profil_public_id, tutorial_completed_at, role, created_at, updated_at, deleted_at
              FROM pengguna
              WHERE id_pengguna = :id AND deleted_at IS NULL
              LIMIT 1'
@@ -124,6 +137,10 @@ final class PdoUserRepository implements UserRepositoryInterface
                  email = :email,
                  no_telepon = :telepon,
                  foto_profil = :foto,
+                 foto_profil_public_id = CASE
+                     WHEN :foto_check IS NULL THEN NULL
+                     ELSE foto_profil_public_id
+                 END,
                  updated_at = :updated_at
              WHERE id_pengguna = :id AND deleted_at IS NULL'
         );
@@ -132,6 +149,50 @@ final class PdoUserRepository implements UserRepositoryInterface
             ':email' => $email,
             ':telepon' => $noTelepon,
             ':foto' => $fotoProfil,
+            ':foto_check' => $fotoProfil,
+            ':updated_at' => $updatedAt,
+            ':id' => $idPengguna,
+        ]);
+
+        return $this->findActiveById($idPengguna);
+    }
+
+    public function updateProfilePhoto(
+        string $idPengguna,
+        ?string $fotoProfil,
+        ?string $fotoProfilPublicId,
+        string $updatedAt
+    ): ?array {
+        $stmt = $this->pdo->prepare(
+            'UPDATE pengguna
+             SET foto_profil = :foto,
+                 foto_profil_public_id = :public_id,
+                 updated_at = :updated_at
+             WHERE id_pengguna = :id AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            ':foto' => $fotoProfil,
+            ':public_id' => $fotoProfilPublicId,
+            ':updated_at' => $updatedAt,
+            ':id' => $idPengguna,
+        ]);
+
+        return $this->findActiveById($idPengguna);
+    }
+
+    public function updateTutorialCompleted(
+        string $idPengguna,
+        string $completedAt,
+        string $updatedAt
+    ): ?array {
+        $stmt = $this->pdo->prepare(
+            'UPDATE pengguna
+             SET tutorial_completed_at = COALESCE(tutorial_completed_at, :completed_at),
+                 updated_at = :updated_at
+             WHERE id_pengguna = :id AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            ':completed_at' => $completedAt,
             ':updated_at' => $updatedAt,
             ':id' => $idPengguna,
         ]);

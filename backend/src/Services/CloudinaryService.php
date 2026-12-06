@@ -19,7 +19,9 @@ final class CloudinaryService
         private readonly string $apiKey,
         private readonly string $apiSecret,
         private readonly string $uploadFolder = 'leafittome/scans',
-        private readonly int $signatureTtlSeconds = self::DEFAULT_SIGNATURE_TTL_SECONDS
+        private readonly int $signatureTtlSeconds = self::DEFAULT_SIGNATURE_TTL_SECONDS,
+        private readonly string $profileFolder = 'leafittome/profiles',
+        private readonly mixed $httpTransport = null
     ) {
     }
 
@@ -29,12 +31,14 @@ final class CloudinaryService
         $apiKey = trim(env_value('CLOUDINARY_API_KEY', ''));
         $apiSecret = trim(env_value('CLOUDINARY_API_SECRET', ''));
         $folder = trim(env_value('CLOUDINARY_UPLOAD_FOLDER', 'leafittome/scans'));
+        $profileFolder = trim(env_value('CLOUDINARY_PROFILE_FOLDER', 'leafittome/profiles'));
 
         return new self(
             cloudName: $cloudName,
             apiKey: $apiKey,
             apiSecret: $apiSecret,
-            uploadFolder: $folder !== '' ? $folder : 'leafittome/scans'
+            uploadFolder: $folder !== '' ? $folder : 'leafittome/scans',
+            profileFolder: $profileFolder !== '' ? $profileFolder : 'leafittome/profiles'
         );
     }
 
@@ -300,6 +304,214 @@ final class CloudinaryService
         }
 
         return $stats;
+    }
+
+    public function profileFolderForUser(string $userId): string
+    {
+        $safeUser = preg_replace('/[^A-Za-z0-9_-]/', '_', $userId) ?: 'user';
+        return trim($this->profileFolder, '/') . '/' . $safeUser;
+    }
+
+    public function plantFolderForUser(string $userId): string
+    {
+        $safeUser = preg_replace('/[^A-Za-z0-9_-]/', '_', $userId) ?: 'user';
+        return 'leafittome/plants/' . $safeUser;
+    }
+
+    /**
+     * Mengunggah foto profil secara server-side signed upload ke Cloudinary
+     * pada folder khusus pengguna (terpisah dari folder scan dan tanaman).
+     *
+     * @return array{public_id: string, secure_url: string, format: string}
+     */
+    public function uploadProfilePhoto(
+        string $userId,
+        string $localFilePath,
+        string $mimeType,
+        ?int $nowUnix = null
+    ): array {
+        return $this->uploadPublicImageToFolder(
+            folder: $this->profileFolderForUser($userId),
+            publicIdPrefix: 'avatar',
+            localFilePath: $localFilePath,
+            mimeType: $mimeType,
+            nowUnix: $nowUnix
+        );
+    }
+
+    /**
+     * Mengunggah foto tanaman secara server-side signed upload ke Cloudinary
+     * pada folder khusus tanaman pengguna.
+     *
+     * @return array{public_id: string, secure_url: string, format: string}
+     */
+    public function uploadPlantPhoto(
+        string $userId,
+        string $localFilePath,
+        string $mimeType,
+        ?int $nowUnix = null
+    ): array {
+        return $this->uploadPublicImageToFolder(
+            folder: $this->plantFolderForUser($userId),
+            publicIdPrefix: 'plant',
+            localFilePath: $localFilePath,
+            mimeType: $mimeType,
+            nowUnix: $nowUnix
+        );
+    }
+
+    /**
+     * @return array{public_id: string, secure_url: string, format: string}
+     */
+    private function uploadPublicImageToFolder(
+        string $folder,
+        string $publicIdPrefix,
+        string $localFilePath,
+        string $mimeType,
+        ?int $nowUnix = null
+    ): array {
+        $this->assertConfigured();
+
+        if (!is_file($localFilePath) || !is_readable($localFilePath)) {
+            throw new HttpException(422, 'File foto tidak ditemukan.');
+        }
+
+        $shortPublicId = $publicIdPrefix . '_' . bin2hex(random_bytes(8));
+        $timestamp = $nowUnix ?? time();
+        $allowedFormats = implode(',', self::ALLOWED_FORMATS);
+
+        $paramsToSign = [
+            'allowed_formats' => $allowedFormats,
+            'folder' => $folder,
+            'public_id' => $shortPublicId,
+            'timestamp' => (string) $timestamp,
+        ];
+        ksort($paramsToSign);
+        $signature = $this->signParameters($paramsToSign);
+
+        $uploadUrl = 'https://api.cloudinary.com/v1_1/' . rawurlencode($this->cloudName) . '/image/upload';
+        $postFields = [
+            'file' => new \CURLFile($localFilePath, $mimeType),
+            'api_key' => $this->apiKey,
+            'timestamp' => (string) $timestamp,
+            'signature' => $signature,
+            'folder' => $folder,
+            'public_id' => $shortPublicId,
+            'allowed_formats' => $allowedFormats,
+        ];
+
+        $decoded = $this->sendCloudinaryRequest($uploadUrl, $postFields);
+
+        $returnedPublicId = $this->requireNonEmptyString($decoded, 'public_id', 'Respons Cloudinary tidak menyertakan public_id.');
+        $secureUrl = $this->requireNonEmptyString($decoded, 'secure_url', 'Respons Cloudinary tidak menyertakan secure_url.');
+        $format = strtolower((string) ($decoded['format'] ?? 'jpg'));
+
+        if (!str_starts_with($returnedPublicId, $folder . '/')) {
+            throw new HttpException(502, 'Asset Cloudinary tidak berada pada folder pengguna yang diharapkan.');
+        }
+
+        $this->validateSecureUrl($secureUrl, true);
+
+        return [
+            'public_id' => $returnedPublicId,
+            'secure_url' => $secureUrl,
+            'format' => $format,
+        ];
+    }
+
+    /**
+     * Menghapus asset foto profil Cloudinary hanya jika public_id berada
+     * di dalam folder milik pengguna tersebut (isolasi antar pengguna).
+     */
+    public function destroyProfilePhotoIfOwned(string $userId, ?string $publicId, ?int $nowUnix = null): bool
+    {
+        if ($publicId === null) {
+            return false;
+        }
+        $cleanPublicId = trim($publicId);
+        if ($cleanPublicId === '') {
+            return false;
+        }
+
+        $expectedPrefix = $this->profileFolderForUser($userId) . '/';
+        if (!str_starts_with($cleanPublicId, $expectedPrefix)) {
+            return false;
+        }
+
+        if ($this->cloudName === '' || $this->apiKey === '' || $this->apiSecret === '') {
+            return false;
+        }
+
+        $timestamp = $nowUnix ?? time();
+        $paramsToSign = [
+            'public_id' => $cleanPublicId,
+            'timestamp' => (string) $timestamp,
+        ];
+        ksort($paramsToSign);
+        $signature = $this->signParameters($paramsToSign);
+
+        $destroyUrl = 'https://api.cloudinary.com/v1_1/' . rawurlencode($this->cloudName) . '/image/destroy';
+        $postFields = [
+            'public_id' => $cleanPublicId,
+            'api_key' => $this->apiKey,
+            'timestamp' => (string) $timestamp,
+            'signature' => $signature,
+        ];
+
+        $decoded = $this->sendCloudinaryRequest($destroyUrl, $postFields);
+        $result = strtolower((string) ($decoded['result'] ?? ''));
+        return $result === 'ok' || $result === 'not found';
+    }
+
+    private function sendCloudinaryRequest(string $url, array $postFields): array
+    {
+        if (is_callable($this->httpTransport)) {
+            $response = ($this->httpTransport)($url, $postFields);
+            if (!is_array($response)) {
+                throw new HttpException(502, 'Respons transport Cloudinary tidak valid.');
+            }
+            return $response;
+        }
+
+        if (!function_exists('curl_init')) {
+            throw new HttpException(503, 'Ekstensi cURL PHP tidak tersedia untuk upload Cloudinary.');
+        }
+
+        $ch = curl_init($url);
+        if ($ch === false) {
+            throw new HttpException(502, 'Gagal menginisialisasi koneksi ke Cloudinary.');
+        }
+
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $postFields,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 30,
+        ]);
+
+        $rawBody = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        if ($rawBody === false) {
+            throw new HttpException(502, 'Gagal mengunggah foto ke Cloudinary: ' . ($curlError !== '' ? $curlError : 'network error'));
+        }
+
+        $decoded = json_decode((string) $rawBody, true);
+        if (!is_array($decoded)) {
+            throw new HttpException(502, 'Respons Cloudinary tidak valid.');
+        }
+
+        if ($httpCode >= 400) {
+            $msg = is_array($decoded['error'] ?? null)
+                ? (string) ($decoded['error']['message'] ?? 'Cloudinary error')
+                : 'Gagal memproses foto pada Cloudinary.';
+            throw new HttpException(502, $msg);
+        }
+
+        return $decoded;
     }
 
     private function signParameters(array $params): string

@@ -27,6 +27,18 @@ final class PhotoStorageService
      */
     public function storeUploadedFile(string $userId, array $uploadedFile): string
     {
+        $validated = $this->validateUploadedImage($uploadedFile);
+
+        return $this->storeFromLocalPath($userId, $validated['tmp_name'], false);
+    }
+
+    /**
+     * Memvalidasi payload upload file gambar (status upload, ukuran <= 5 MB, MIME).
+     *
+     * @return array{tmp_name: string, mime: string, size: int}
+     */
+    public function validateUploadedImage(array $uploadedFile): array
+    {
         $errorCode = (int) ($uploadedFile['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($errorCode === UPLOAD_ERR_INI_SIZE || $errorCode === UPLOAD_ERR_FORM_SIZE) {
             throw new HttpException(413, 'Ukuran file foto melebihi batas maksimal 5 MB.');
@@ -40,13 +52,15 @@ final class PhotoStorageService
             throw new HttpException(422, 'File foto tidak ditemukan pada payload upload.');
         }
 
-        return $this->storeFromLocalPath($userId, $tmpPath, false);
+        return $this->validateImageFile($tmpPath);
     }
 
     /**
-     * Helper yang dapat digunakan juga oleh pengujian CLI dengan file sementara.
+     * Memvalidasi isi file gambar lokal berdasarkan ukuran dan MIME aktual.
+     *
+     * @return array{tmp_name: string, mime: string, size: int}
      */
-    public function storeFromLocalPath(string $userId, string $sourcePath, bool $copyOnly = true): string
+    public function validateImageFile(string $sourcePath): array
     {
         if (!is_file($sourcePath)) {
             throw new HttpException(422, 'File foto tidak ditemukan.');
@@ -65,6 +79,21 @@ final class PhotoStorageService
         if (!is_string($mime) || !isset(self::ALLOWED_MIME_EXTENSIONS[$mime])) {
             throw new HttpException(422, 'Tipe file tidak diizinkan. Gunakan gambar JPEG, PNG, atau WebP.');
         }
+
+        return [
+            'tmp_name' => $sourcePath,
+            'mime' => $mime,
+            'size' => $size,
+        ];
+    }
+
+    /**
+     * Helper yang dapat digunakan juga oleh pengujian CLI dengan file sementara.
+     */
+    public function storeFromLocalPath(string $userId, string $sourcePath, bool $copyOnly = true): string
+    {
+        $validated = $this->validateImageFile($sourcePath);
+        $mime = $validated['mime'];
 
         $ext = self::ALLOWED_MIME_EXTENSIONS[$mime];
         $safeUserDir = preg_replace('/[^A-Za-z0-9_-]/', '_', $userId) ?: 'user';

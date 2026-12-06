@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS pengguna (
     GENERATED ALWAYS AS (IF(deleted_at IS NULL, email, NULL)) STORED,
   no_telepon VARCHAR(32) NULL,
   foto_profil TEXT NULL,
+  foto_profil_public_id VARCHAR(255) NULL DEFAULT NULL,
+  tutorial_completed_at DATETIME NULL DEFAULT NULL,
   password_hash VARCHAR(255) NOT NULL,
   role VARCHAR(32) NOT NULL DEFAULT 'user',
   created_at DATETIME NOT NULL,

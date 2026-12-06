@@ -71,8 +71,6 @@ function dispatch_api(string $method, string $path): never
     $authService = new AuthService($userRepo, $sessionRepo, $ttl > 0 ? $ttl : 604800, $pepper);
     $middleware = new AuthMiddleware($authService);
     $authController = new AuthController($authService);
-    $profileController = new ProfileController($userRepo, $authService);
-
     $plantRepo = new PdoPlantRepository($pdo);
     $scanRepo = new PdoScanRepository($pdo);
     $plantService = new PlantService($plantRepo);
@@ -80,7 +78,8 @@ function dispatch_api(string $method, string $path): never
     $photoDir = env_value('APP_SCAN_UPLOAD_DIR', __DIR__ . '/../../storage/uploads/scans');
     $photoService = new PhotoStorageService($photoDir);
     $cloudinaryService = CloudinaryService::fromEnv();
-    $plantController = new PlantController($plantService);
+    $profileController = new ProfileController($userRepo, $authService, $cloudinaryService, $photoService);
+    $plantController = new PlantController($plantService, $cloudinaryService, $photoService);
     $scanController = new ScanController($scanService, $photoService, $cloudinaryService);
     $syncService = new SyncService($pdo, $plantRepo, $scanRepo);
     $syncController = new SyncController($syncService);
@@ -126,6 +125,18 @@ function dispatch_api(string $method, string $path): never
         Response::json($status, $payload);
     }
 
+    if ($method === 'POST' && $path === '/api/profile/photo') {
+        $auth = $middleware->authenticate(authorization_header());
+        [$status, $payload] = $profileController->uploadPhoto($auth['user'], $_FILES);
+        Response::json($status, $payload);
+    }
+
+    if ($method === 'DELETE' && $path === '/api/profile/photo') {
+        $auth = $middleware->authenticate(authorization_header());
+        [$status, $payload] = $profileController->deletePhoto($auth['user']);
+        Response::json($status, $payload);
+    }
+
     // Plant endpoints
     if ($method === 'GET' && $path === '/api/plants') {
         $auth = $middleware->authenticate(authorization_header());
@@ -137,6 +148,15 @@ function dispatch_api(string $method, string $path): never
         $auth = $middleware->authenticate(authorization_header());
         [$status, $payload] = $plantController->store($auth['user'], read_json_body());
         Response::json($status, $payload);
+    }
+
+    if (preg_match('#^/api/plants/([^/]+)/photo$#', $path, $matches) === 1) {
+        $plantId = rawurldecode($matches[1]);
+        $auth = $middleware->authenticate(authorization_header());
+        if ($method === 'POST') {
+            [$status, $payload] = $plantController->uploadPhoto($auth['user'], $plantId, $_FILES);
+            Response::json($status, $payload);
+        }
     }
 
     if (preg_match('#^/api/plants/([^/]+)$#', $path, $matches) === 1) {

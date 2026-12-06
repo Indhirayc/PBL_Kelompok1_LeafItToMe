@@ -2,34 +2,37 @@ import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/providers/auth_providers.dart';
 import '../../../../core/utils/error_message.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_feedback.dart';
-import '../../../../data/repositories/user_repository.dart';
 
 import 'package:go_router/go_router.dart';
 
-class PersonalInformationPage extends StatefulWidget {
+class PersonalInformationPage extends ConsumerStatefulWidget {
   const PersonalInformationPage({super.key, this.embedded = false});
 
   final bool embedded;
 
   @override
-  State<PersonalInformationPage> createState() =>
+  ConsumerState<PersonalInformationPage> createState() =>
       _PersonalInformationPageState();
 }
 
-class _PersonalInformationPageState extends State<PersonalInformationPage> {
+class _PersonalInformationPageState
+    extends ConsumerState<PersonalInformationPage> {
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameController;
   late final TextEditingController _emailController;
 
   bool _isSaving = false;
+  bool _photoRemoved = false;
   File? _selectedPhoto;
   String? _existingPhotoUrl;
   final ImagePicker _picker = ImagePicker();
@@ -38,23 +41,34 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
   void initState() {
     super.initState();
 
-    final user = _currentUser();
-    final initialName = (user?.displayName != null && user!.displayName!.trim().isNotEmpty)
-        ? user.displayName!.trim()
-        : '';
-    final initialEmail = user?.email ?? '';
+    final userRepo = ref.read(userRepositoryProvider);
+    final phpUser = userRepo.usesPhpAuth ? userRepo.currentSession?.user : null;
+    final firebaseUser = userRepo.usesPhpAuth ? null : _currentFirebaseUser();
+
+    final initialName = (phpUser != null && phpUser.namaLengkap.trim().isNotEmpty)
+        ? phpUser.namaLengkap.trim()
+        : (firebaseUser?.displayName != null &&
+                firebaseUser!.displayName!.trim().isNotEmpty)
+            ? firebaseUser.displayName!.trim()
+            : '';
+    final initialEmail = (phpUser != null && phpUser.email.isNotEmpty)
+        ? phpUser.email
+        : (firebaseUser?.email ?? '');
+    final initialPhoto = (phpUser != null && phpUser.fotoProfil.isNotEmpty)
+        ? phpUser.fotoProfil
+        : (!userRepo.usesPhpAuth ? firebaseUser?.photoURL : null);
 
     _nameController = TextEditingController(text: initialName);
     _emailController = TextEditingController(text: initialEmail);
 
-    if (user?.photoURL != null && user!.photoURL!.isNotEmpty) {
-      _existingPhotoUrl = user.photoURL;
+    if (initialPhoto != null && initialPhoto.isNotEmpty) {
+      _existingPhotoUrl = initialPhoto;
     }
 
     _loadProfile();
   }
 
-  User? _currentUser() {
+  User? _currentFirebaseUser() {
     try {
       if (Firebase.apps.isNotEmpty) {
         return FirebaseAuth.instance.currentUser;
@@ -66,8 +80,9 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
   /// Isi form dari profil user yang sedang login bila tersedia.
   Future<void> _loadProfile() async {
     try {
-      if (Firebase.apps.isEmpty) return;
-      final profile = await UserRepository().getCurrentUserProfile();
+      final userRepo = ref.read(userRepositoryProvider);
+      if (!userRepo.usesPhpAuth && Firebase.apps.isEmpty) return;
+      final profile = await userRepo.getCurrentUserProfile();
       if (profile == null || !mounted) return;
 
       setState(() {
@@ -77,7 +92,7 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
         if (profile.email.isNotEmpty) {
           _emailController.text = profile.email;
         }
-        if (profile.fotoProfil.isNotEmpty) {
+        if (!_photoRemoved && _selectedPhoto == null) {
           _existingPhotoUrl = profile.fotoProfil;
         }
       });
@@ -104,6 +119,7 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
       if (file != null && mounted) {
         setState(() {
           _selectedPhoto = File(file.path);
+          _photoRemoved = false;
         });
       }
     } catch (e) {
@@ -124,11 +140,23 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
 
     String? errorMessage;
     try {
-      if (Firebase.apps.isNotEmpty) {
-        final String? finalPhotoPath = _selectedPhoto?.path ?? _existingPhotoUrl;
-        await UserRepository().updateUserProfile(
+      final userRepo = ref.read(userRepositoryProvider);
+      if (userRepo.usesPhpAuth || Firebase.apps.isNotEmpty) {
+        if (_selectedPhoto != null) {
+          final uploadedUser =
+              await userRepo.uploadProfilePhoto(_selectedPhoto!);
+          _selectedPhoto = null;
+          _existingPhotoUrl = uploadedUser.fotoProfil;
+          _photoRemoved = false;
+        } else if (_photoRemoved) {
+          final clearedUser = await userRepo.deleteProfilePhoto();
+          _existingPhotoUrl = clearedUser.fotoProfil;
+          _photoRemoved = false;
+        }
+
+        await userRepo.updateUserProfile(
           namaLengkap: _nameController.text.trim(),
-          fotoProfil: finalPhotoPath,
+          email: _emailController.text.trim(),
         );
       }
     } catch (e) {
@@ -206,6 +234,7 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
                       setState(() {
                         _selectedPhoto = null;
                         _existingPhotoUrl = '';
+                        _photoRemoved = true;
                       });
                     },
                   ),

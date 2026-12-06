@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -327,6 +328,111 @@ class UserRepository {
       status: AuthSessionStatus.authenticated,
     );
     _phpAuthController.add(updated);
+  }
+
+  Future<UserModel> uploadProfilePhoto(File photoFile) async {
+    if (!usesPhpAuth) {
+      await updateUserProfile(fotoProfil: photoFile.path);
+      final now = DateTime.now().toUtc();
+      return (await getCurrentUserProfile()) ??
+          UserModel(
+            uid: currentUserId ?? '',
+            namaLengkap: '',
+            email: '',
+            fotoProfil: photoFile.path,
+            createdAt: now,
+            updatedAt: now,
+          );
+    }
+
+    final session = _cachedSession ?? await _sessionStorage.readSession();
+    if (session == null || session.isTokenExpired()) {
+      throw StateError('Tidak dapat mengunggah foto profil: sesi tidak aktif.');
+    }
+
+    final remote = _remotePhp;
+    if (remote is! ProfilePhotoApiSource) {
+      throw UnsupportedError('AuthApiSource tidak mendukung upload foto profil.');
+    }
+    final updated = await (remote as ProfilePhotoApiSource).uploadProfilePhoto(
+      session.accessToken,
+      photoFile,
+    );
+    await _sessionStorage.updateCachedUser(updated);
+    _cachedSession = session.copyWith(
+      user: updated,
+      status: AuthSessionStatus.authenticated,
+    );
+    _phpAuthController.add(updated);
+    return updated;
+  }
+
+  Future<UserModel> deleteProfilePhoto() async {
+    if (!usesPhpAuth) {
+      await updateUserProfile(fotoProfil: '');
+      final now = DateTime.now().toUtc();
+      return (await getCurrentUserProfile()) ??
+          UserModel(
+            uid: currentUserId ?? '',
+            namaLengkap: '',
+            email: '',
+            fotoProfil: '',
+            createdAt: now,
+            updatedAt: now,
+          );
+    }
+
+    final session = _cachedSession ?? await _sessionStorage.readSession();
+    if (session == null || session.isTokenExpired()) {
+      throw StateError('Tidak dapat menghapus foto profil: sesi tidak aktif.');
+    }
+
+    final remote = _remotePhp;
+    if (remote is! ProfilePhotoApiSource) {
+      throw UnsupportedError('AuthApiSource tidak mendukung penghapusan foto profil.');
+    }
+    final updated = await (remote as ProfilePhotoApiSource).deleteProfilePhoto(
+      session.accessToken,
+    );
+    await _sessionStorage.updateCachedUser(updated);
+    _cachedSession = session.copyWith(
+      user: updated,
+      status: AuthSessionStatus.authenticated,
+    );
+    _phpAuthController.add(updated);
+    return updated;
+  }
+
+  Future<void> markTutorialCompleted() async {
+    if (!usesPhpAuth) return;
+    final session = _cachedSession ?? await _sessionStorage.readSession();
+    if (session == null || session.isTokenExpired()) return;
+
+    final locallyUpdated = session.user.copyWith(tutorialCompleted: true);
+    await _sessionStorage.updateCachedUser(locallyUpdated);
+    _cachedSession = session.copyWith(
+      user: locallyUpdated,
+      status: AuthSessionStatus.authenticated,
+    );
+    _phpAuthController.add(locallyUpdated);
+
+    final remote = _remotePhp;
+    if (remote is! TutorialApiSource) return;
+    try {
+      final updated = await (remote as TutorialApiSource).markTutorialCompleted(
+        session.accessToken,
+        nama: session.user.namaLengkap,
+        email: session.user.email,
+      );
+      await _sessionStorage.updateCachedUser(updated);
+      _cachedSession = session.copyWith(
+        user: updated,
+        status: AuthSessionStatus.authenticated,
+      );
+      _phpAuthController.add(updated);
+    } catch (e) {
+      debugPrint('Gagal menyinkronkan status tutorial ke server: $e');
+    }
   }
 
   Future<void> sendPasswordResetEmail(String email) async {

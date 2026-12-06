@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/errors/exceptions.dart';
 import '../../../core/network/api_client.dart';
@@ -15,6 +19,20 @@ class AuthApiResult {
   final UserModel user;
   final String accessToken;
   final DateTime expiresAt;
+}
+
+abstract interface class ProfilePhotoApiSource {
+  Future<UserModel> uploadProfilePhoto(String accessToken, File photoFile);
+
+  Future<UserModel> deleteProfilePhoto(String accessToken);
+}
+
+abstract interface class TutorialApiSource {
+  Future<UserModel> markTutorialCompleted(
+    String accessToken, {
+    required String nama,
+    required String email,
+  });
 }
 
 abstract interface class AuthApiSource {
@@ -50,7 +68,8 @@ abstract interface class AuthApiSource {
   });
 }
 
-class AuthApiSourceImpl implements AuthApiSource {
+class AuthApiSourceImpl
+    implements AuthApiSource, ProfilePhotoApiSource, TutorialApiSource {
   AuthApiSourceImpl(this._dio, {this.apiConfig = ApiConfig.defaultConfig});
 
   final Dio _dio;
@@ -66,17 +85,55 @@ class AuthApiSourceImpl implements AuthApiSource {
 
     try {
       return await action();
-    } on DioException catch (error) {
-      final responseData = error.response?.data;
-      final statusCode = error.response?.statusCode;
-      if (responseData is Map<String, dynamic>) {
-        final serverMsg = responseData['error'] ?? responseData['message'];
-        if (serverMsg is String && serverMsg.trim().isNotEmpty) {
-          throw ServerException(serverMsg.trim(), statusCode: statusCode);
-        }
+    } on DioException catch (error, stackTrace) {
+      final response = error.response;
+      final Exception mapped;
+      if (response != null) {
+        final serverMsg = _extractServerMessage(response.data);
+        mapped = ServerException(
+          serverMsg ?? 'Server returned an error response.',
+          statusCode: response.statusCode,
+        );
+      } else if (error.error is ServerException) {
+        mapped = error.error as ServerException;
+      } else if (error.error is FormatException) {
+        mapped = const ServerException('Respons server tidak dapat dibaca.');
+      } else if (error.error is NetworkException) {
+        mapped = error.error as NetworkException;
+      } else if (error.error is SocketException) {
+        mapped = const NetworkException('Connection error.');
+      } else {
+        mapped = mapDioException(error);
       }
-      throw mapDioException(error);
+
+      if (kDebugMode) {
+        debugPrint(
+          '[AuthApiSource] ${error.requestOptions.method} '
+          '${error.requestOptions.uri.path} '
+          'dioType=${error.type} '
+          'status=${response?.statusCode} '
+          'hasResponse=${response != null} '
+          '-> ${mapped.runtimeType}',
+        );
+      }
+      Error.throwWithStackTrace(mapped, stackTrace);
     }
+  }
+
+  String? _extractServerMessage(dynamic responseData) {
+    dynamic payload = responseData;
+    if (payload is String && payload.trim().startsWith('{')) {
+      try {
+        payload = jsonDecode(payload);
+      } catch (_) {}
+    }
+    if (payload is Map) {
+      final serverMsg = payload['error'] ?? payload['message'];
+      if (serverMsg is String && serverMsg.trim().isNotEmpty) {
+        return serverMsg.trim();
+      }
+    }
+    return null;
   }
 
   Options _bearer(String token) =>
@@ -188,6 +245,59 @@ class AuthApiSourceImpl implements AuthApiSource {
           'no_telepon': ?noTelepon,
           'foto_profil': ?fotoProfil,
         },
+        options: _bearer(accessToken),
+      );
+      return _parseUserResponse(response.data);
+    });
+  }
+
+  @override
+  Future<UserModel> markTutorialCompleted(
+    String accessToken, {
+    required String nama,
+    required String email,
+  }) {
+    return _request(() async {
+      final response = await _dio.put<dynamic>(
+        '/profile',
+        data: {
+          'nama': nama,
+          'email': email,
+          'tutorial_completed': true,
+        },
+        options: _bearer(accessToken),
+      );
+      return _parseUserResponse(response.data);
+    });
+  }
+
+  @override
+  Future<UserModel> uploadProfilePhoto(String accessToken, File photoFile) {
+    return _request(() async {
+      final fileName = photoFile.path.split(Platform.pathSeparator).last;
+      final formData = FormData.fromMap({
+        'photo': await MultipartFile.fromFile(
+          photoFile.path,
+          filename: fileName.isEmpty ? 'profile.jpg' : fileName,
+        ),
+      });
+      final response = await _dio.post<dynamic>(
+        '/profile/photo',
+        data: formData,
+        options: Options(
+          headers: {'Authorization': 'Bearer $accessToken'},
+          contentType: 'multipart/form-data',
+        ),
+      );
+      return _parseUserResponse(response.data);
+    });
+  }
+
+  @override
+  Future<UserModel> deleteProfilePhoto(String accessToken) {
+    return _request(() async {
+      final response = await _dio.delete<dynamic>(
+        '/profile/photo',
         options: _bearer(accessToken),
       );
       return _parseUserResponse(response.data);
