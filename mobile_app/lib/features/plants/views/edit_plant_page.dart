@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../models/plant.dart';
 import '../providers/plant_provider.dart';
+import '../widgets/plant_image.dart';
 
 class EditPlantPage extends ConsumerStatefulWidget {
   final String plantId;
@@ -333,11 +334,7 @@ class _EditPlantPageState extends ConsumerState<EditPlantPage> {
 
     final ImageProvider? avatarImage = _selectedImage != null
         ? FileImage(_selectedImage!)
-        : (!_imageRemoved &&
-                _existingImagePath != null &&
-                File(_existingImagePath!).existsSync())
-            ? FileImage(File(_existingImagePath!))
-            : null;
+        : (!_imageRemoved ? resolvePlantImageProvider(_existingImagePath) : null);
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,

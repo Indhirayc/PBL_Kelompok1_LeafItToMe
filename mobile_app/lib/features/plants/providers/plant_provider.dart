@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/database_providers.dart';
+import '../../../../core/sync/sync_providers.dart';
 import '../../../../core/utils/disease_label_mapper.dart';
 import '../../../../data/models/scan_record_model.dart';
 import '../models/plant.dart';
@@ -8,6 +12,7 @@ import '../models/plant.dart';
 class PlantNotifier extends AsyncNotifier<List<Plant>> {
   @override
   Future<List<Plant>> build() async {
+    ref.watch(syncRevisionProvider);
     final userId = ref.watch(currentUserIdProvider);
     final repository = ref.watch(plantRepositoryProvider);
     await repository.claimLegacyPlants(userId);
@@ -22,6 +27,7 @@ class PlantNotifier extends AsyncNotifier<List<Plant>> {
         : plant.copyWith(userId: userId);
     await ref.read(plantRepositoryProvider).create(ownedPlant);
     state = AsyncData([...current, ownedPlant]);
+    _triggerPlantSyncIfNeeded(ownedPlant);
   }
 
   Future<String> nextPlantId() {
@@ -58,6 +64,26 @@ class PlantNotifier extends AsyncNotifier<List<Plant>> {
       for (final plant in current)
         if (plant.id == ownedPlant.id) ownedPlant else plant,
     ]);
+    _triggerPlantSyncIfNeeded(ownedPlant);
+  }
+
+  void _triggerPlantSyncIfNeeded(Plant plant) {
+    final imagePath = plant.imagePath?.trim() ?? '';
+    if (imagePath.isEmpty ||
+        imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://')) {
+      return;
+    }
+    if (!File(imagePath).existsSync()) return;
+    final syncManager = ref.read(syncManagerProvider);
+    if (!syncManager.usesPhpSync) return;
+    unawaited(
+      syncManager.syncPendingRecords(plant.userId).then((res) {
+        if (res.photoUploadedCount > 0 || res.syncedIds.isNotEmpty) {
+          ref.read(syncRevisionProvider.notifier).bump();
+        }
+      }).catchError((_) {}),
+    );
   }
 
   Future<void> refreshPlants() async {

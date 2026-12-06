@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 import '../../../core/auth/auth_session_storage.dart';
@@ -5,6 +7,10 @@ import '../../../core/errors/exceptions.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../features/plants/models/plant.dart';
+
+abstract interface class PlantPhotoApiSource {
+  Future<String?> uploadPlantPhoto(String plantId, String filePath);
+}
 
 abstract interface class PlantApiSource {
   Future<List<Plant>> getPlants();
@@ -14,7 +20,7 @@ abstract interface class PlantApiSource {
   Future<void> deletePlant(String plantId);
 }
 
-class PlantApiSourceImpl implements PlantApiSource {
+class PlantApiSourceImpl implements PlantApiSource, PlantPhotoApiSource {
   PlantApiSourceImpl(
     this._dio, {
     this.apiConfig = ApiConfig.defaultConfig,
@@ -122,6 +128,39 @@ class PlantApiSourceImpl implements PlantApiSource {
         '/plants/${Uri.encodeComponent(plantId)}',
         options: options,
       );
+    });
+  }
+
+  @override
+  Future<String?> uploadPlantPhoto(String plantId, String filePath) {
+    return _request(() async {
+      final options = await _authOptions();
+      final fileName = filePath.split(Platform.pathSeparator).last;
+      final formData = FormData.fromMap({
+        'photo': await MultipartFile.fromFile(
+          filePath,
+          filename: fileName.isEmpty ? 'plant.jpg' : fileName,
+        ),
+      });
+      final response = await _dio.post<dynamic>(
+        '/plants/${Uri.encodeComponent(plantId)}/photo',
+        data: formData,
+        options: Options(
+          headers: options.headers,
+          contentType: 'multipart/form-data',
+        ),
+      );
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        final url = data['image_path'] ??
+            (data['plant'] is Map<String, dynamic>
+                ? (data['plant'] as Map<String, dynamic>)['image_path']
+                : null);
+        if (url is String && url.trim().isNotEmpty) {
+          return url.trim();
+        }
+      }
+      return null;
     });
   }
 

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,6 +17,7 @@ import '../../../../features/history/data/history_data.dart'
 import '../../../../features/plants/models/plant.dart';
 import '../../../../features/plants/providers/plant_provider.dart';
 import '../../../../features/plants/widgets/plant_activity_stats_row.dart';
+import '../../../../features/plants/widgets/plant_image.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -118,10 +117,19 @@ class DashboardPage extends ConsumerWidget {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       final hasPlants = (plantsAsync.value ?? const <Plant>[]).isNotEmpty;
+      final userRepo = ref.read(userRepositoryProvider);
+      final serverCompleted = userRepo.usesPhpAuth
+          ? userRepo.currentSession?.user.tutorialCompleted
+          : null;
       TutorialController.instance.maybeStartFirstTime(
         context,
         userId: currentUserId,
         hasPlants: hasPlants,
+        serverCompleted: serverCompleted,
+        resolveServerCompleted: userRepo.usesPhpAuth
+            ? () async => (await userRepo.getCurrentUserProfile())?.tutorialCompleted
+            : null,
+        onCompleted: userRepo.markTutorialCompleted,
       );
     });
 
@@ -540,27 +548,17 @@ class DashboardPage extends ConsumerWidget {
                       color: isHealthy ? healthyBadgeBg : attentionBadgeBg,
                       shape: BoxShape.circle,
                     ),
-                    child: imagePath != null && File(imagePath).existsSync()
-                        ? Image.file(
-                            File(imagePath),
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Center(
-                              child: Icon(
-                                Icons.eco_rounded,
-                                color: isHealthy ? healthyColor : attentionColor,
-                                size: 26,
-                              ),
-                            ),
-                          )
-                        : Center(
-                            child: Icon(
-                              Icons.eco_rounded,
-                              color: isHealthy ? healthyColor : attentionColor,
-                              size: 26,
-                            ),
-                          ),
+                    child: buildPlantPhotoOrFallback(
+                      imagePath: imagePath,
+                      size: 48,
+                      fallback: Center(
+                        child: Icon(
+                          Icons.eco_rounded,
+                          color: isHealthy ? healthyColor : attentionColor,
+                          size: 26,
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(

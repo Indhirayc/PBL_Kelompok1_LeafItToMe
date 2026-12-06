@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +12,7 @@ import '../../history/widgets/scanned_leaf_image.dart';
 import '../../../../data/models/scan_record_model.dart';
 import '../models/plant.dart';
 import '../providers/plant_provider.dart';
+import '../widgets/plant_image.dart';
 import 'history_detail_page.dart';
 
 class _HistoryPreview {
@@ -123,7 +122,8 @@ class PlantDetailPage extends ConsumerWidget {
     Plant plant, {
     double size = 58,
   }) {
-    if (plant.imagePath != null && File(plant.imagePath!).existsSync()) {
+    final fallback = _buildDefaultPlantAvatar(context, size: size);
+    if (resolvePlantImageProvider(plant.imagePath) != null) {
       return Container(
         width: size,
         height: size,
@@ -131,17 +131,14 @@ class PlantDetailPage extends ConsumerWidget {
         decoration: const BoxDecoration(
           shape: BoxShape.circle,
         ),
-        child: Image.file(
-          File(plant.imagePath!),
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) =>
-              _buildDefaultPlantAvatar(context, size: size),
+        child: buildPlantPhotoOrFallback(
+          imagePath: plant.imagePath,
+          size: size,
+          fallback: fallback,
         ),
       );
     }
-    return _buildDefaultPlantAvatar(context, size: size);
+    return fallback;
   }
 
   Widget _buildDefaultPlantAvatar(BuildContext context, {double size = 58}) {

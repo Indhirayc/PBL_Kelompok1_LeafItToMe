@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../models/plant.dart';
+import 'plant_image.dart';
 
 class PlantCard extends StatelessWidget {
   final Plant plant;
@@ -78,24 +77,15 @@ class PlantCard extends StatelessWidget {
                     width: 1.2,
                   ),
                 ),
-                child: plant.imagePath != null &&
-                        File(plant.imagePath!).existsSync()
-                    ? Image.file(
-                        File(plant.imagePath!),
-                        width: 48,
-                        height: 48,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Icon(
-                          Icons.eco_rounded,
-                          color: isHealthy ? healthyColor : attentionColor,
-                          size: 26,
-                        ),
-                      )
-                    : Icon(
-                        Icons.eco_rounded,
-                        color: isHealthy ? healthyColor : attentionColor,
-                        size: 26,
-                      ),
+                child: buildPlantPhotoOrFallback(
+                  imagePath: plant.imagePath,
+                  size: 48,
+                  fallback: Icon(
+                    Icons.eco_rounded,
+                    color: isHealthy ? healthyColor : attentionColor,
+                    size: 26,
+                  ),
+                ),
               ),
               const SizedBox(width: 14),
               // Detail Teks & Badge Status
