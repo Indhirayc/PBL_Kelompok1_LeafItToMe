@@ -1,68 +1,356 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../core/auth/auth_session_storage.dart';
+import '../../core/errors/exceptions.dart';
+import '../../core/network/api_client.dart';
+import '../../core/network/api_config.dart';
+import '../datasources/remote/auth_api_source.dart';
 import '../datasources/remote/firebase_auth_source.dart';
 import '../models/user_model.dart';
 
 class UserRepository {
-  final FirebaseAuthSource _authSource;
+  UserRepository({
+    FirebaseAuthSource? authSource,
+    AuthApiSource? authApiSource,
+    AuthSessionStorage? sessionStorage,
+    ApiConfig apiConfig = ApiConfig.defaultConfig,
+  }) : this._(
+         authSource,
+         authApiSource,
+         sessionStorage ?? AuthSessionStorage(),
+         apiConfig,
+       );
 
-  UserRepository({FirebaseAuthSource? authSource})
-    : _authSource = authSource ?? FirebaseAuthSource();
+  UserRepository._(
+    this._firebaseAuth,
+    this._authApiSource,
+    this._sessionStorage,
+    this._apiConfig,
+  );
 
-  Stream get authStateChanges => _authSource.authStateChanges;
+  final FirebaseAuthSource? _firebaseAuth;
+  final AuthApiSource? _authApiSource;
+  final AuthSessionStorage _sessionStorage;
+  final ApiConfig _apiConfig;
 
-  String? get currentUserId => _authSource.currentUser?.uid;
+  final StreamController<UserModel?> _phpAuthController =
+      StreamController<UserModel?>.broadcast();
+  AuthSession? _cachedSession;
+
+  static final List<VoidCallback> _sessionClearedListeners = <VoidCallback>[];
+
+  static void addSessionClearedListener(VoidCallback listener) {
+    if (!_sessionClearedListeners.contains(listener)) {
+      _sessionClearedListeners.add(listener);
+    }
+  }
+
+  static void removeSessionClearedListener(VoidCallback listener) {
+    _sessionClearedListeners.remove(listener);
+  }
+
+  static void _notifySessionCleared() {
+    for (final listener in List<VoidCallback>.of(_sessionClearedListeners)) {
+      listener();
+    }
+  }
+
+  bool get usesPhpAuth => _authApiSource != null || _apiConfig.isConfigured;
+
+  FirebaseAuthSource get _remoteFirebase =>
+      _firebaseAuth ?? FirebaseAuthSource();
+
+  AuthApiSource get _remotePhp =>
+      _authApiSource ??
+      AuthApiSourceImpl(createApiClient(config: _apiConfig), apiConfig: _apiConfig);
+
+  Stream<dynamic> get authStateChanges => usesPhpAuth
+      ? _phpAuthController.stream
+      : _remoteFirebase.authStateChanges;
+
+  String? get currentUserId => usesPhpAuth
+      ? _cachedSession?.user.uid
+      : _remoteFirebase.currentUser?.uid;
+
+  AuthSession? get currentSession => _cachedSession;
+
+  bool get isAuthenticated => usesPhpAuth
+      ? _cachedSession != null && !_cachedSession!.isTokenExpired()
+      : _remoteFirebase.currentUser != null;
 
   Future<void> login(String email, String password) async {
-    await _authSource.login(email: email, password: password);
+    if (!usesPhpAuth) {
+      await _remoteFirebase.login(email: email, password: password);
+      return;
+    }
+
+    final result = await _remotePhp.login(email: email, password: password);
+    final now = DateTime.now().toUtc();
+    await _sessionStorage.saveSession(
+      user: result.user,
+      accessToken: result.accessToken,
+      expiresAt: result.expiresAt,
+      validatedAt: now,
+    );
+    _cachedSession = AuthSession(
+      user: result.user,
+      accessToken: result.accessToken,
+      expiresAt: result.expiresAt,
+      lastValidatedAt: now,
+      status: AuthSessionStatus.authenticated,
+    );
+    _phpAuthController.add(result.user);
   }
 
   Future<UserModel> register(
     String email,
     String password,
-    String namaLengkap,
-  ) async {
-    return await _authSource.register(
+    String namaLengkap, {
+    bool persistSession = true,
+  }) async {
+    if (!usesPhpAuth) {
+      final user = await _remoteFirebase.register(
+        email: email,
+        password: password,
+        namaLengkap: namaLengkap,
+      );
+      if (!persistSession) {
+        await _remoteFirebase.logout();
+      }
+      return user;
+    }
+
+    final result = await _remotePhp.register(
+      nama: namaLengkap,
       email: email,
       password: password,
-      namaLengkap: namaLengkap,
     );
+    if (persistSession) {
+      final now = DateTime.now().toUtc();
+      await _sessionStorage.saveSession(
+        user: result.user,
+        accessToken: result.accessToken,
+        expiresAt: result.expiresAt,
+        validatedAt: now,
+      );
+      _cachedSession = AuthSession(
+        user: result.user,
+        accessToken: result.accessToken,
+        expiresAt: result.expiresAt,
+        lastValidatedAt: now,
+        status: AuthSessionStatus.authenticated,
+      );
+      _phpAuthController.add(result.user);
+    }
+    return result.user;
+  }
+
+  /// Memulihkan sesi yang tersimpan aman di `flutter_secure_storage`.
+  /// - Jika online & valid -> `AuthSessionStatus.authenticated`.
+  /// - Jika token expired/dicabut (401) -> hapus sesi & `unauthenticated`.
+  /// - Jika offline & masih dalam kebijakan masa berlaku -> `offlineAuthenticated`.
+  Future<AuthSessionStatus> restoreSession({DateTime? now}) async {
+    if (!usesPhpAuth) {
+      return _remoteFirebase.currentUser != null
+          ? AuthSessionStatus.authenticated
+          : AuthSessionStatus.unauthenticated;
+    }
+
+    final stored = await _sessionStorage.readSession();
+    if (stored == null || stored.isTokenExpired(now: now)) {
+      debugPrint(
+        'AuthSession: restoreSession unauthenticated '
+        '(hasStored=${stored != null}, expired=${stored?.isTokenExpired(now: now) ?? false})',
+      );
+      await _clearPhpSession();
+      return AuthSessionStatus.unauthenticated;
+    }
+
+    try {
+      final freshUser = await _remotePhp.me(stored.accessToken);
+      final validatedAt = (now ?? DateTime.now()).toUtc();
+      await _sessionStorage.saveSession(
+        user: freshUser,
+        accessToken: stored.accessToken,
+        expiresAt: stored.expiresAt,
+        validatedAt: validatedAt,
+      );
+      _cachedSession = AuthSession(
+        user: freshUser,
+        accessToken: stored.accessToken,
+        expiresAt: stored.expiresAt,
+        lastValidatedAt: validatedAt,
+        status: AuthSessionStatus.authenticated,
+      );
+      _phpAuthController.add(freshUser);
+      debugPrint('AuthSession: restoreSession authenticated (uid=${freshUser.uid})');
+      return AuthSessionStatus.authenticated;
+    } on ServerException catch (e) {
+      debugPrint('AuthSession: restoreSession server error status=${e.statusCode}');
+      if (e.statusCode == 401) {
+        await _clearPhpSession();
+        return AuthSessionStatus.unauthenticated;
+      }
+      return _fallbackOfflineIfAllowed(stored, now: now);
+    } on NetworkException {
+      debugPrint('AuthSession: restoreSession offline fallback');
+      return _fallbackOfflineIfAllowed(stored, now: now);
+    }
+  }
+
+  Future<AuthSessionStatus> _fallbackOfflineIfAllowed(
+    AuthSession stored, {
+    DateTime? now,
+  }) async {
+    if (!stored.isOfflineAllowed(now: now)) {
+      await _clearPhpSession();
+      return AuthSessionStatus.unauthenticated;
+    }
+    _cachedSession = stored.copyWith(
+      status: AuthSessionStatus.offlineAuthenticated,
+    );
+    _phpAuthController.add(stored.user);
+    return AuthSessionStatus.offlineAuthenticated;
   }
 
   Future<void> logout() async {
-    await _authSource.logout();
+    _notifySessionCleared();
+    if (!usesPhpAuth) {
+      await _remoteFirebase.logout();
+      return;
+    }
+
+    final token =
+        _cachedSession?.accessToken ??
+        (await _sessionStorage.readSession())?.accessToken;
+    if (token != null && token.isNotEmpty) {
+      try {
+        await _remotePhp.logout(token);
+      } catch (_) {
+        // Jika offline saat logout, sesi lokal tetap dibersihkan.
+      }
+    }
+    await _clearPhpSession();
+    await _signOutFirebaseIfActive();
+  }
+
+  Future<void> _signOutFirebaseIfActive() async {
+    try {
+      if (Firebase.apps.isNotEmpty &&
+          FirebaseAuth.instance.currentUser != null) {
+        await _remoteFirebase.logout();
+      }
+    } catch (_) {
+      // Abaikan kegagalan signOut Firebase sekunder saat mode PHP.
+    }
+  }
+
+  Future<void> _clearPhpSession() async {
+    _notifySessionCleared();
+    await _sessionStorage.clearSession();
+    _cachedSession = null;
+    _phpAuthController.add(null);
   }
 
   Future<UserModel?> getCurrentUserProfile() async {
-    final uid = currentUserId;
-    if (uid == null) return null;
-    return await _authSource.getUserProfile(uid);
+    if (!usesPhpAuth) {
+      final uid = currentUserId;
+      if (uid == null) return null;
+      return await _remoteFirebase.getUserProfile(uid);
+    }
+
+    final session = _cachedSession ?? await _sessionStorage.readSession();
+    if (session == null || session.isTokenExpired()) {
+      await _clearPhpSession();
+      return null;
+    }
+
+    try {
+      final fresh = await _remotePhp.getProfile(session.accessToken);
+      await _sessionStorage.updateCachedUser(fresh);
+      _cachedSession = session.copyWith(
+        user: fresh,
+        lastValidatedAt: DateTime.now().toUtc(),
+        status: AuthSessionStatus.authenticated,
+      );
+      return fresh;
+    } on ServerException catch (e) {
+      if (e.statusCode == 401) {
+        await _clearPhpSession();
+        return null;
+      }
+      rethrow;
+    } on NetworkException {
+      return session.isOfflineAllowed() ? session.user : null;
+    }
   }
 
   Future<void> updateUserProfile({
     String? namaLengkap,
     String? noTelepon,
     String? fotoProfil,
+    String? email,
   }) async {
-    final uid = currentUserId;
-    if (uid == null) {
-      throw StateError('Tidak dapat memperbarui profil: user belum login.');
+    if (!usesPhpAuth) {
+      final uid = currentUserId;
+      if (uid == null) {
+        throw StateError('Tidak dapat memperbarui profil: user belum login.');
+      }
+      await _remoteFirebase.updateUserProfile(
+        uid: uid,
+        namaLengkap: namaLengkap,
+        noTelepon: noTelepon,
+        fotoProfil: fotoProfil,
+      );
+      return;
     }
-    await _authSource.updateUserProfile(
-      uid: uid,
-      namaLengkap: namaLengkap,
+
+    final session = _cachedSession ?? await _sessionStorage.readSession();
+    if (session == null || session.isTokenExpired()) {
+      throw StateError('Tidak dapat memperbarui profil: sesi tidak aktif.');
+    }
+
+    final updated = await _remotePhp.updateProfile(
+      session.accessToken,
+      nama: namaLengkap ?? session.user.namaLengkap,
+      email: email ?? session.user.email,
       noTelepon: noTelepon,
       fotoProfil: fotoProfil,
     );
+    await _sessionStorage.updateCachedUser(updated);
+    _cachedSession = session.copyWith(
+      user: updated,
+      status: AuthSessionStatus.authenticated,
+    );
+    _phpAuthController.add(updated);
   }
 
   Future<void> sendPasswordResetEmail(String email) async {
-    await _authSource.sendPasswordResetEmail(email);
+    await _remoteFirebase.sendPasswordResetEmail(email);
   }
 
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _authSource.changePassword(
+    if (usesPhpAuth) {
+      final session = _cachedSession ?? await _sessionStorage.readSession();
+      if (session == null || session.isTokenExpired()) {
+        throw StateError('Tidak dapat mengubah password: sesi tidak aktif.');
+      }
+      await _remotePhp.changePassword(
+        session.accessToken,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      return;
+    }
+
+    await _remoteFirebase.changePassword(
       currentPassword: currentPassword,
       newPassword: newPassword,
     );

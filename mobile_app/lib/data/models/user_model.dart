@@ -46,4 +46,57 @@ class UserModel {
       updatedAt: (data['updated_at'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'uid': uid,
+      'nama_lengkap': namaLengkap,
+      'email': email,
+      'no_telepon': noTelepon,
+      'foto_profil': fotoProfil,
+      'role': role,
+      'created_at': createdAt.toUtc().toIso8601String(),
+      'updated_at': updatedAt.toUtc().toIso8601String(),
+    };
+  }
+
+  factory UserModel.fromJson(Map<String, dynamic> json) {
+    return UserModel(
+      uid: (json['uid'] ?? json['id_pengguna'] ?? '') as String,
+      namaLengkap: (json['nama_lengkap'] ?? json['nama'] ?? '') as String,
+      email: (json['email'] ?? '') as String,
+      noTelepon: (json['no_telepon'] ?? '') as String,
+      fotoProfil: (json['foto_profil'] ?? '') as String,
+      role: (json['role'] ?? 'user') as String,
+      createdAt:
+          DateTime.tryParse(json['created_at'] as String? ?? '') ??
+          DateTime.now(),
+      updatedAt:
+          DateTime.tryParse(json['updated_at'] as String? ?? '') ??
+          DateTime.now(),
+    );
+  }
+
+  factory UserModel.fromApiJson(Map<String, dynamic> json) =>
+      UserModel.fromJson(json);
+
+  UserModel copyWith({
+    String? namaLengkap,
+    String? email,
+    String? noTelepon,
+    String? fotoProfil,
+    String? role,
+    DateTime? updatedAt,
+  }) {
+    return UserModel(
+      uid: uid,
+      namaLengkap: namaLengkap ?? this.namaLengkap,
+      email: email ?? this.email,
+      noTelepon: noTelepon ?? this.noTelepon,
+      fotoProfil: fotoProfil ?? this.fotoProfil,
+      role: role ?? this.role,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
 }

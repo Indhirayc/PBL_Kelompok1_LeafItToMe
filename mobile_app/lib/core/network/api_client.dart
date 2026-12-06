@@ -32,6 +32,17 @@ Dio createApiClient({ApiConfig config = ApiConfig.defaultConfig}) {
           );
           return;
         }
+        if (!config.isAllowedForCurrentBuild) {
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              error: const ConfigurationException(
+                'Endpoint produksi wajib menggunakan HTTPS.',
+              ),
+            ),
+          );
+          return;
+        }
 
         if (kDebugMode) {
           debugPrint('HTTP ${options.method} ${options.uri.path}');
