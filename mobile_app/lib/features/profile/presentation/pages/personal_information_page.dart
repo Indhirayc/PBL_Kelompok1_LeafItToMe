@@ -1,15 +1,12 @@
 import 'dart:io';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../data/repositories/user_repository.dart';
-
-import 'package:go_router/go_router.dart';
 
 class PersonalInformationPage extends StatefulWidget {
   const PersonalInformationPage({super.key});
@@ -35,36 +32,16 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
   void initState() {
     super.initState();
 
-    final user = _currentUser();
-    final initialName = (user?.displayName != null && user!.displayName!.trim().isNotEmpty)
-        ? user.displayName!.trim()
-        : '';
-    final initialEmail = user?.email ?? '';
-
-    _nameController = TextEditingController(text: initialName);
-    _emailController = TextEditingController(text: initialEmail);
+    _nameController = TextEditingController();
+    _emailController = TextEditingController();
     _phoneController = TextEditingController();
 
-    if (user?.photoURL != null && user!.photoURL!.isNotEmpty) {
-      _existingPhotoUrl = user.photoURL;
-    }
-
     _loadProfile();
-  }
-
-  User? _currentUser() {
-    try {
-      if (Firebase.apps.isNotEmpty) {
-        return FirebaseAuth.instance.currentUser;
-      }
-    } catch (_) {}
-    return null;
   }
 
   /// Isi form dari profil user yang sedang login bila tersedia.
   Future<void> _loadProfile() async {
     try {
-      if (Firebase.apps.isEmpty) return;
       final profile = await UserRepository().getCurrentUserProfile();
       if (profile == null || !mounted) return;
 
@@ -126,14 +103,12 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
 
     String? errorMessage;
     try {
-      if (Firebase.apps.isNotEmpty) {
-        final String? finalPhotoPath = _selectedPhoto?.path ?? _existingPhotoUrl;
-        await UserRepository().updateUserProfile(
-          namaLengkap: _nameController.text.trim(),
-          noTelepon: _phoneController.text.trim(),
-          fotoProfil: finalPhotoPath,
-        );
-      }
+      final String? finalPhotoPath = _selectedPhoto?.path ?? _existingPhotoUrl;
+      await UserRepository().updateUserProfile(
+        namaLengkap: _nameController.text.trim(),
+        noTelepon: _phoneController.text.trim(),
+        fotoProfil: finalPhotoPath,
+      );
     } catch (e) {
       errorMessage = 'Gagal menyimpan perubahan: $e';
     }
