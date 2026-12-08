@@ -25,19 +25,21 @@ class UserRepository {
   String? get currentUserId => _cachedUser?.uid;
 
   Future<UserModel?> getCurrentUserProfile() async {
-    final db = await AppDatabase.instance.database;
-    final rows = await db.query(
-      'app_meta',
-      where: "key = 'current_user'",
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
     try {
+      final db = await AppDatabase.instance.database;
+      final rows = await db.query(
+        'app_meta',
+        where: "key = 'current_user'",
+        limit: 1,
+      );
+      if (rows.isEmpty) return null;
       final json =
           jsonDecode(rows.first['value'] as String) as Map<String, dynamic>;
       _cachedUser = UserModel.fromJson(json);
       return _cachedUser;
     } catch (_) {
+      // Database belum siap (mis. saat pengujian tanpa sqflite factory)
+      // atau data profil korup: anggap belum ada sesi login.
       return null;
     }
   }
