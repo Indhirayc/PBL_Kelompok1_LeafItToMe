@@ -66,21 +66,6 @@ class _ScannedLeafImageState extends State<ScannedLeafImage> {
     }
   }
 
-  Future<String?> _resolveSafely(
-    String? localPath,
-    String? cloudImageUrl,
-  ) async {
-    try {
-      return await _photoCache.resolve(
-        localPath: localPath,
-        cloudImageUrl: cloudImageUrl,
-      );
-    } catch (e) {
-      debugPrint('ScannedLeafImage: resolusi foto gagal: $e');
-      return null;
-    }
-  }
-
   Future<void> _resolvePhoto() async {
     final localPath = widget.localPath;
     final cloudImageUrl = widget.cloudImageUrl;

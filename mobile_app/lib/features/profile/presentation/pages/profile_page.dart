@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,9 +11,23 @@ import '../../../../core/utils/disease_label_mapper.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../data/models/user_model.dart';
-import '../../../../data/repositories/user_repository.dart';
 import '../widgets/profile_menu_tile.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+
+bool _isNetworkUrl(String path) {
+  final uri = Uri.tryParse(path);
+  return uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+}
+
+bool _isLocalFileAvailable(String path) {
+  return !kIsWeb && File(path).existsSync();
+}
+
+final currentUserProfileProvider = StreamProvider.autoDispose<UserModel?>((
+  ref,
+) {
+  return ref.watch(userRepositoryProvider).authStateChanges;
+});
 
 class PlantActivityStats {
   const PlantActivityStats({
@@ -44,7 +58,7 @@ final plantActivityStatsProvider =
       );
     });
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
   static const Color primaryGreen = Color(0xFF2F7D4A);
@@ -54,7 +68,7 @@ class ProfilePage extends StatelessWidget {
   static const Color borderColor = Color(0xFFE3EAE4);
   static const Color dangerColor = Color(0xFFE5484D);
 
-  Future<void> _showLogoutDialog(BuildContext context) async {
+  Future<void> _showLogoutDialog(BuildContext context, WidgetRef ref) async {
     final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -99,7 +113,7 @@ class ProfilePage extends StatelessWidget {
 
     if (shouldLogout == true) {
       try {
-        await UserRepository().logout();
+        await ref.read(userRepositoryProvider).logout();
       } catch (e) {
         debugPrint('Gagal logout: $e');
       }
@@ -110,7 +124,7 @@ class ProfilePage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       backgroundColor: backgroundColor,
       appBar: AppBar(
@@ -148,13 +162,13 @@ class ProfilePage extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: _buildProfileCard(context)),
+                          Expanded(child: _buildProfileCard(context, ref)),
                           const SizedBox(width: 24),
                           const Expanded(child: _ActivitySection()),
                         ],
                       )
                     else ...[
-                      _buildProfileCard(context),
+                      _buildProfileCard(context, ref),
                       const SizedBox(height: 24),
                       const _ActivitySection(),
                     ],
@@ -163,7 +177,7 @@ class ProfilePage extends StatelessWidget {
                     const SizedBox(height: 12),
                     _buildAccountMenu(context),
                     const SizedBox(height: 26),
-                    _buildLogoutButton(context),
+                    _buildLogoutButton(context, ref),
                   ],
                 ),
               );
@@ -176,140 +190,136 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  Widget _buildProfileCard(BuildContext context) {
-    return StreamBuilder<UserModel?>(
-      stream: UserRepository().authStateChanges,
-      builder: (context, snapshot) {
-        final user = snapshot.data;
-        final displayName = (user != null && user.namaLengkap.trim().isNotEmpty)
-            ? user.namaLengkap.trim()
-            : (user?.email.split('@').first ?? 'Pengguna');
-        final email = (user != null && user.email.isNotEmpty)
-            ? user.email
-            : 'Email tidak tersedia';
+  Widget _buildProfileCard(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentUserProfileProvider).asData?.value;
+    final rawName = user?.namaLengkap.trim() ?? '';
+    final emailPrefix = (user?.email ?? '').trim().split('@').first;
+    final displayName = rawName.isNotEmpty
+        ? rawName
+        : (emailPrefix.isNotEmpty ? emailPrefix : 'Pengguna');
+    final rawEmail = user?.email.trim() ?? '';
+    final email = rawEmail.isNotEmpty ? rawEmail : 'Email tidak tersedia';
+    final photoPath = user?.fotoProfil.trim() ?? '';
+    final hasAvatar =
+        photoPath.isNotEmpty &&
+        (_isNetworkUrl(photoPath) || _isLocalFileAvailable(photoPath));
 
-        return Container(
-          key: const Key('profileOverviewCard'),
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Colors.white, Color(0xFFF7FAF7)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+    return Container(
+      key: const Key('profileOverviewCard'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Colors.white, Color(0xFFF7FAF7)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFDCE7DF)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF183E2D).withValues(alpha: 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            padding: hasAvatar ? EdgeInsets.zero : const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF5EB),
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFFC7E6CC), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF2F7D4A).withValues(alpha: 0.10),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFFDCE7DF)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF183E2D).withValues(alpha: 0.04),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            child: ClipOval(
+              child: _buildAvatarWidget(photoPath),
+            ),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                padding: (user?.photoURL != null &&
-                        user!.photoURL!.isNotEmpty &&
-                        (File(user.photoURL!).existsSync() ||
-                            (Uri.tryParse(user.photoURL!)?.hasScheme ?? false)))
-                    ? EdgeInsets.zero
-                    : const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF5EB),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFC7E6CC), width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF2F7D4A).withValues(alpha: 0.10),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+          const SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: darkGreen,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
                 ),
-                child: ClipOval(
-                  child: _buildAvatarWidget(user?.photoURL),
+                const SizedBox(height: 4),
+                Text(
+                  email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: secondaryText,
+                    fontSize: 12,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: darkGreen,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 32,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      context.pushNamed('personal-information');
+                    },
+                    icon: const Icon(Icons.edit_outlined, size: 14),
+                    label: const Text('Edit Profil'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: primaryGreen,
+                      side: BorderSide(
+                        color: primaryGreen.withValues(alpha: 0.35),
+                      ),
+                      backgroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      textStyle: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: secondaryText,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 32,
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          context.pushNamed('personal-information');
-                        },
-                        icon: const Icon(Icons.edit_outlined, size: 14),
-                        label: const Text('Edit Profil'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: primaryGreen,
-                          side: BorderSide(
-                            color: primaryGreen.withValues(alpha: 0.35),
-                          ),
-                          backgroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          textStyle: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 
-  Widget _buildAvatarWidget(String? photoURL) {
-    if (photoURL != null && photoURL.isNotEmpty) {
-      if (File(photoURL).existsSync()) {
-        return Image.file(
-          File(photoURL),
+  Widget _buildAvatarWidget(String photoPath) {
+    if (photoPath.isNotEmpty) {
+      if (_isNetworkUrl(photoPath)) {
+        return Image.network(
+          photoPath,
           width: 72,
           height: 72,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) => _buildFallbackLogo(),
         );
-      } else if (Uri.tryParse(photoURL)?.hasScheme ?? false) {
-        return Image.network(
-          photoURL,
+      }
+      if (_isLocalFileAvailable(photoPath)) {
+        return Image.file(
+          File(photoPath),
           width: 72,
           height: 72,
           fit: BoxFit.cover,
@@ -326,11 +336,7 @@ class ProfilePage extends StatelessWidget {
       fit: BoxFit.contain,
       filterQuality: FilterQuality.high,
       errorBuilder: (context, error, stackTrace) {
-        return const Icon(
-          Icons.person_rounded,
-          color: primaryGreen,
-          size: 40,
-        );
+        return const Icon(Icons.person_rounded, color: primaryGreen, size: 40);
       },
     );
   }
@@ -424,13 +430,13 @@ class ProfilePage extends StatelessWidget {
     ];
   }
 
-  Widget _buildLogoutButton(BuildContext context) {
+  Widget _buildLogoutButton(BuildContext context, WidgetRef ref) {
     return SizedBox(
       width: double.infinity,
       height: 50,
       child: OutlinedButton.icon(
         onPressed: () {
-          _showLogoutDialog(context);
+          _showLogoutDialog(context, ref);
         },
         icon: const Icon(Icons.logout_rounded, size: 19),
         label: const Text('Keluar'),

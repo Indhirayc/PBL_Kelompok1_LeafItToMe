@@ -14,7 +14,10 @@ void main() {
   late AppDatabase appDatabase;
   late PlantRepository plantRepository;
 
-  setUpAll(sqfliteFfiInit);
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
 
   setUp(() async {
     tempDirectory = await Directory.systemTemp.createTemp(

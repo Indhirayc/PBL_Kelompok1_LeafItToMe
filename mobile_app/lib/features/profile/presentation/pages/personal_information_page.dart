@@ -32,20 +32,12 @@ class _PersonalInformationPageState extends State<PersonalInformationPage> {
   void initState() {
     super.initState();
 
-    final user = _currentUser();
-    final initialName =
-        (user?.displayName != null && user!.displayName!.trim().isNotEmpty)
-        ? user.displayName!.trim()
-        : '';
-    final initialEmail = user?.email ?? '';
+    final initialName = '';
+    final initialEmail = '';
 
     _nameController = TextEditingController(text: initialName);
     _emailController = TextEditingController(text: initialEmail);
     _phoneController = TextEditingController();
-
-    if (user?.photoURL != null && user!.photoURL!.isNotEmpty) {
-      _existingPhotoUrl = user.photoURL;
-    }
 
     _loadProfile();
   }
