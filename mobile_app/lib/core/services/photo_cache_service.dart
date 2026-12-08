@@ -20,9 +20,12 @@ import 'package:sqflite/sqflite.dart';
 /// absolut; `null` bila seluruh sumber tidak tersedia (mis. offline dan
 /// belum ada cache).
 class PhotoCacheService {
-  PhotoCacheService({Dio? dio}) : _dio = dio ?? Dio();
+  PhotoCacheService({Dio? dio, Future<String> Function()? cacheDirectory})
+    : _dio = dio ?? Dio(),
+      _cacheDirectory = cacheDirectory ?? _defaultCacheDirectory;
 
   final Dio _dio;
+  final Future<String> Function() _cacheDirectory;
 
   /// Mencegah unduhan ganda untuk URL yang sama secara bersamaan.
   final Map<String, Future<String?>> _inFlight = {};
@@ -94,8 +97,13 @@ class PhotoCacheService {
 
   /// Nama berkas cache deterministik dari URL (aman sebagai nama berkas).
   Future<String> _cacheFilePath(String url) async {
-    final dbPath = await getDatabasesPath();
+    final cacheDir = await _cacheDirectory();
     final fileName = base64Url.encode(utf8.encode(url));
-    return p.join(dbPath, _cacheDirName, '$fileName.jpg');
+    return p.join(cacheDir, '$fileName.jpg');
+  }
+
+  static Future<String> _defaultCacheDirectory() async {
+    final dbPath = await getDatabasesPath();
+    return p.join(dbPath, _cacheDirName);
   }
 }

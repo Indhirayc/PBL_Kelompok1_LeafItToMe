@@ -110,6 +110,7 @@ class UserRepository {
   Future<void> updateUserProfile({
     String? namaLengkap,
     String? noTelepon,
+    String? fotoProfil,
   }) async {
     final current =
         await getCurrentUserProfile() ??
@@ -125,7 +126,7 @@ class UserRepository {
       namaLengkap: namaLengkap ?? current.namaLengkap,
       email: current.email,
       noTelepon: noTelepon ?? current.noTelepon,
-      fotoProfil: current.fotoProfil,
+      fotoProfil: fotoProfil ?? current.fotoProfil,
       role: current.role,
       createdAt: current.createdAt,
       updatedAt: DateTime.now(),

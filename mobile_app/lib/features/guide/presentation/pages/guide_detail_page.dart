@@ -222,15 +222,30 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                       Container(
                         width: 42,
                         height: 42,
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           color: GuideDetailPage.accentGreen,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(
-                          tool.icon,
-                          color: GuideDetailPage.primaryGreen,
-                          size: 20,
-                        ),
+                        child: tool.imageAssetPath != null &&
+                                tool.imageAssetPath!.isNotEmpty
+                            ? Image.asset(
+                                tool.imageAssetPath!,
+                                width: 42,
+                                height: 42,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Icon(
+                                  tool.icon,
+                                  color: GuideDetailPage.primaryGreen,
+                                  size: 20,
+                                ),
+                              )
+                            : Icon(
+                                tool.icon,
+                                color: GuideDetailPage.primaryGreen,
+                                size: 20,
+                              ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -649,15 +664,29 @@ class _GuideDetailPageState extends State<GuideDetailPage>
                       Container(
                         width: 40,
                         height: 40,
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           color: disease.severityColor.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(
-                          Icons.coronavirus_outlined,
-                          color: disease.severityColor,
-                          size: 20,
-                        ),
+                        child: disease.imageAssetPath.isNotEmpty
+                            ? Image.asset(
+                                disease.imageAssetPath,
+                                width: 40,
+                                height: 40,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    Icon(
+                                  Icons.eco_rounded,
+                                  color: disease.severityColor,
+                                  size: 20,
+                                ),
+                              )
+                            : Icon(
+                                Icons.eco_rounded,
+                                color: disease.severityColor,
+                                size: 20,
+                              ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
