@@ -78,26 +78,26 @@ class UserRepository {
     String password,
     String namaLengkap,
   ) async {
-    try {
-      // Kirim data registrasi ke backend via Dio
-      final response = await _apiService.register(namaLengkap, email, password);
+    // Kirim data registrasi ke backend via Dio
+    final response = await _apiService.register(namaLengkap, email, password);
 
-      if (response['status'] == 'success') {
-        final user = UserModel(
-          uid: 'user-${DateTime.now().millisecondsSinceEpoch}',
-          namaLengkap: namaLengkap,
-          email: email,
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
-        await _saveUser(user);
-        return user;
-      } else {
-        throw Exception(response['message'] ?? 'Registrasi gagal di server');
-      }
-    } catch (e) {
-      throw Exception('Gagal terhubung ke server backend: $e');
+    if (response['status'] != 'success') {
+      throw Exception(response['message'] ?? 'Registrasi gagal di server');
     }
+
+    // Gunakan ID dari server agar sinkronisasi scan memakai pengguna yang sama.
+    final userData = response['user'];
+    final user = UserModel(
+      uid: (userData is Map ? userData['id_pengguna'] : null) ??
+          'user-${DateTime.now().millisecondsSinceEpoch}',
+      namaLengkap: (userData is Map ? userData['nama_lengkap'] : null) ??
+          namaLengkap,
+      email: (userData is Map ? userData['email'] : null) ?? email,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+    await _saveUser(user);
+    return user;
   }
 
   Future<void> logout() async {

@@ -130,9 +130,10 @@ class _RegisterPageState extends State<RegisterPage> {
       context.goNamed('login');
     } catch (e) {
       if (!mounted) return;
+      final message = e.toString().replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Pendaftaran gagal: ${e.toString()}'),
+          content: Text('Pendaftaran gagal: $message'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: Colors.red,
         ),
@@ -142,15 +143,6 @@ class _RegisterPageState extends State<RegisterPage> {
         setState(() {
           _isLoading = false;
         });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pendaftaran berhasil'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-
-        context.goNamed('login');
       }
     }
   }

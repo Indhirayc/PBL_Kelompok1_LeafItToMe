@@ -26,6 +26,37 @@ flutter test
 flutter run
 ```
 
+### 4. Koneksi ke Backend (Login/Register)
+
+API backend ada di folder `../backend` dan berjalan di port **8081** (Docker)
+atau **8000** (PHP built-in server). Aplikasi memakai `--dart-define`
+`API_BASE_URL` (harus berakhiran `/api`):
+
+```bash
+# HP fisik, satu Wi-Fi dengan laptop (ganti IP sesuai `ipconfig`)
+flutter run --dart-define=API_BASE_URL=http://192.168.18.43:8081/api
+
+# Emulator Android
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8081/api
+
+# Build APK
+flutter build apk --dart-define=API_BASE_URL=http://192.168.18.43:8081/api
+```
+
+Tanpa `--dart-define`, dipakai fallback di
+`lib/data/datasources/remote/api_service.dart` (`_devFallbackBaseUrl`).
+
+**Jika muncul "Gagal terhubung ke server":**
+
+1. Cek API dari laptop: `http://<IP_LAPTOP>:8081/api/health` harus
+   `{"status":"ok","database":"connected"}`.
+2. Pastikan HP dan laptop berada di Wi-Fi yang sama.
+3. Jangan memakai port **8080** — port itu sudah dipakai phpMyAdmin proyek
+   Docker lain. Backend LeafItToMe ada di **8081**.
+4. Alternatif via USB: jalankan `adb reverse tcp:8081 tcp:8081`, lalu build
+   dengan `API_BASE_URL=http://127.0.0.1:8081/api`.
+5. Izinkan port 8081 di Windows Firewall bila diminta.
+
 ---
 
 ## Log Perubahan Terbaru (Changelog)
