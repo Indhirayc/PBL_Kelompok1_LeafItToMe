@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../models/plant.dart';
 import '../providers/plant_provider.dart';
@@ -255,15 +256,9 @@ class _EditPlantPageState extends ConsumerState<EditPlantPage> {
     try {
       await ref.read(plantProvider.notifier).updatePlant(updatedPlant);
       if (mounted) {
-        final colorScheme = Theme.of(context).colorScheme;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Profil tanaman berhasil diperbarui.',
-              style: TextStyle(color: colorScheme.onPrimary),
-            ),
-            backgroundColor: colorScheme.primary,
-          ),
+        AppFeedback.showSuccess(
+          context,
+          'Data tanaman berhasil diperbarui.',
         );
         if (context.canPop()) {
           context.pop();
@@ -274,8 +269,9 @@ class _EditPlantPageState extends ConsumerState<EditPlantPage> {
     } catch (error, stackTrace) {
       debugPrint('Gagal memperbarui tanaman: $error\n$stackTrace');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memperbarui tanaman: $error')),
+        AppFeedback.showError(
+          context,
+          'Data tanaman gagal diperbarui. Silakan coba lagi.',
         );
       }
     } finally {

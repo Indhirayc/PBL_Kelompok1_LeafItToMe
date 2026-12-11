@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_detail_app_bar.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import 'data_inspection_page.dart';
 import 'photo_preview_page.dart';
@@ -77,11 +78,9 @@ class _PhotoSourcePageState extends State<PhotoSourcePage> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal membuka $sourceName. Silakan coba lagi.'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
+      AppFeedback.showError(
+        context,
+        'Gagal membuka $sourceName. Silakan coba lagi.',
       );
     } finally {
       if (mounted) {

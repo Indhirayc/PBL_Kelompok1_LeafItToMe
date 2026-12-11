@@ -382,42 +382,6 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? colorScheme.primary.withValues(alpha: 0.14)
-                  : const Color(0xFFEEF6E8),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Catatan Model',
-                  style: TextStyle(
-                    color: colorScheme.onSurface,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                _SymptomItem(
-                  text: isHealthy
-                      ? 'Model mengklasifikasikan gambar sebagai daun sehat.'
-                      : 'Model mengklasifikasikan gambar sebagai $displayName.',
-                ),
-                const SizedBox(height: 4),
-                const _SymptomItem(
-                  text:
-                      'Hasil merupakan prediksi model dan perlu '
-                      'diperiksa kembali jika gejala tidak sesuai.',
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
@@ -425,39 +389,5 @@ class _DetectionResultPageState extends ConsumerState<DetectionResultPage> {
 
   String _getDisplayName(String label) {
     return DiseaseLabelMapper.detectionDisplayName(label);
-  }
-}
-
-class _SymptomItem extends StatelessWidget {
-  const _SymptomItem({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final itemColor = theme.brightness == Brightness.dark
-        ? theme.colorScheme.onSurfaceVariant
-        : const Color(0xFF477254);
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '• ',
-          style: TextStyle(color: itemColor, fontSize: 11),
-        ),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              color: itemColor,
-              fontSize: 10,
-              height: 1.4,
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }

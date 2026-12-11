@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_content_layout.dart';
+import '../../../core/widgets/app_feedback.dart';
 import '../../tutorial/data/tutorial_steps.dart';
 import '../../tutorial/presentation/widgets/tutorial_target.dart';
 import '../models/plant_reminder.dart';
@@ -48,57 +49,28 @@ class _RemindersPageState extends ConsumerState<RemindersPage> {
       _notificationsAllowed = granted;
       _checkedPermission = true;
     });
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            granted
-                ? 'Izin notifikasi aktif.'
-                : 'Izin notifikasi belum diberikan. Pengingat tetap tersimpan lokal.',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
+    if (granted) {
+      AppFeedback.showSuccess(context, 'Izin notifikasi telah diaktifkan.');
+    } else {
+      AppFeedback.showWarning(
+        context,
+        'Izin notifikasi belum diberikan. Pengingat tetap tersimpan lokal.',
       );
+    }
   }
 
   Future<void> _confirmDelete(PlantReminder reminder) async {
-    final colorScheme = Theme.of(context).colorScheme;
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: colorScheme.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Hapus Pengingat?',
-          style: TextStyle(
-            color: colorScheme.onSurface,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        content: Text(
-          "Apakah kamu yakin ingin menghapus pengingat '${reminder.title}'?",
-          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14),
-        ),
-        actions: [
-          AppButton(
-            label: 'Batal',
-            width: null,
-            variant: AppButtonVariant.secondary,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-          ),
-          AppButton(
-            label: 'Hapus',
-            width: null,
-            variant: AppButtonVariant.destructive,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-          ),
-        ],
-      ),
+    final shouldDelete = await AppFeedback.confirm(
+      context,
+      title: 'Hapus Pengingat?',
+      message: "Apakah kamu yakin ingin menghapus pengingat '${reminder.title}'?",
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
 
-    if (shouldDelete == true) {
+    if (shouldDelete) {
       await ref.read(reminderProvider.notifier).deleteReminder(reminder);
     }
   }

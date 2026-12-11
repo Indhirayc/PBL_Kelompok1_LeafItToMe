@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_breakpoints.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../../detection/presentation/pages/data_inspection_page.dart';
 import '../../history/data/history_data.dart' hide HistoryRecord;
@@ -62,59 +63,25 @@ class PlantDetailPage extends ConsumerWidget {
         .toList();
   }
 
-  void _showDeleteDialog(BuildContext context, WidgetRef ref, Plant plant) {
-    final colorScheme = Theme.of(context).colorScheme;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Text(
-            'Hapus Tanaman',
-            style: TextStyle(
-              color: colorScheme.onSurface,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            "Apakah Anda yakin ingin menghapus '${plant.name}'?",
-            style: TextStyle(
-              color: colorScheme.onSurfaceVariant,
-              fontSize: 14,
-              height: 1.5,
-            ),
-          ),
-          actions: [
-            AppButton(
-              label: 'Batal',
-              width: null,
-              height: 50,
-              variant: AppButtonVariant.secondary,
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-            ),
-            AppButton(
-              label: 'Hapus',
-              width: null,
-              height: 50,
-              variant: AppButtonVariant.destructive,
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                await ref.read(plantProvider.notifier).deletePlant(plant.id);
-                if (context.mounted) {
-                  context.goNamed('plants');
-                }
-              },
-            ),
-          ],
-        );
-      },
+  Future<void> _showDeleteDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Plant plant,
+  ) async {
+    final shouldDelete = await AppFeedback.confirm(
+      context,
+      title: 'Hapus Tanaman',
+      message: "Apakah Anda yakin ingin menghapus '${plant.name}'?",
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
+    if (!shouldDelete) return;
+    await ref.read(plantProvider.notifier).deletePlant(plant.id);
+    if (context.mounted) {
+      context.goNamed('plants');
+    }
   }
 
   Widget _buildPlantAvatar(

@@ -87,7 +87,7 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       // 3. Pindah ke halaman home setelah user terautentikasi
-      AppFeedback.showSuccess(context, 'Berhasil masuk!');
+      AppFeedback.showSuccess(context, 'Berhasil masuk ke akun Anda.');
       context.goNamed('home');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/app_breakpoints.dart';
 import '../../../../core/providers/database_providers.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../../../../features/tutorial/data/tutorial_steps.dart';
@@ -30,14 +31,7 @@ class DashboardPage extends ConsumerWidget {
   static const Color accentGreen = Color(0xFFE8F5E9);
 
   void _showNavigationError(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Data tanaman tidak ditemukan.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    AppFeedback.showWarning(context, 'Data tanaman tidak ditemukan.');
   }
 
   void _openPlantDetail(BuildContext context, String id) {
@@ -98,11 +92,7 @@ class DashboardPage extends ConsumerWidget {
     } catch (error, stackTrace) {
       debugPrint('Gagal menyiapkan ID tanaman: $error\n$stackTrace');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Form tambah tanaman belum dapat dibuka.'),
-          ),
-        );
+        AppFeedback.showError(context, 'Form tambah tanaman belum dapat dibuka.');
       }
     }
   }

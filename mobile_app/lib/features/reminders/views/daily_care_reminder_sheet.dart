@@ -208,9 +208,13 @@ class _DailyCareReminderSheetState
 
       if (!mounted) return;
       Navigator.of(context).pop(permissionGranted);
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('Gagal menyimpan pengingat perawatan: $e\n$stackTrace');
       if (!mounted) return;
-      AppFeedback.showError(context, 'Gagal menyimpan pengingat: $e');
+      AppFeedback.showError(
+        context,
+        'Pengingat gagal disimpan. Silakan coba lagi.',
+      );
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/providers/database_providers.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_content_layout.dart';
+import '../../../core/widgets/app_feedback.dart';
 import '../../plants/providers/plant_provider.dart';
 import '../models/plant_reminder.dart';
 import '../providers/reminder_provider.dart';
@@ -117,17 +118,10 @@ class _ReminderFormPageState extends ConsumerState<ReminderFormPage> {
     final scheduled = _combinedScheduledDateTime;
     if (_selectedRepeat == ReminderRepeatType.none &&
         !scheduled.isAfter(DateTime.now())) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: const Text(
-              'Untuk pengingat sekali, pilih tanggal dan jam di masa mendatang.',
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+      AppFeedback.showWarning(
+        context,
+        'Untuk pengingat sekali, pilih tanggal dan jam di masa mendatang.',
+      );
       return;
     }
 
@@ -176,30 +170,22 @@ class _ReminderFormPageState extends ConsumerState<ReminderFormPage> {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              permissionGranted
-                  ? 'Pengingat berhasil disimpan.'
-                  : 'Pengingat disimpan lokal, namun izin notifikasi belum aktif.',
-            ),
-            behavior: SnackBarBehavior.floating,
-          ),
+      if (permissionGranted) {
+        AppFeedback.showSuccess(context, 'Pengingat berhasil disimpan.');
+      } else {
+        AppFeedback.showWarning(
+          context,
+          'Pengingat disimpan lokal, namun izin notifikasi belum aktif.',
         );
+      }
       context.pop();
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('Gagal menyimpan pengingat: $e\n$stackTrace');
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('Gagal menyimpan pengingat: $e'),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+      AppFeedback.showError(
+        context,
+        'Pengingat gagal disimpan. Silakan coba lagi.',
+      );
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);

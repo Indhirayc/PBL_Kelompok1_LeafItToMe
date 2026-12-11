@@ -8,6 +8,7 @@ import '../providers/plant_provider.dart';
 import '../widgets/plant_activity_stats_row.dart';
 import '../widgets/plant_card.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../../tutorial/data/tutorial_steps.dart';
 import '../../tutorial/presentation/widgets/tutorial_target.dart';
@@ -24,11 +25,7 @@ class PlantListPage extends ConsumerWidget {
     } catch (error, stackTrace) {
       debugPrint('Gagal menyiapkan ID tanaman: $error\n$stackTrace');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Form tambah tanaman belum dapat dibuka.'),
-          ),
-        );
+        AppFeedback.showError(context, 'Form tambah tanaman belum dapat dibuka.');
       }
     }
   }

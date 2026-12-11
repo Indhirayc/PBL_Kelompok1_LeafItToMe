@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../../detection/presentation/pages/data_inspection_page.dart';
 import '../models/plant.dart';
@@ -233,8 +234,9 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
     } catch (error, stackTrace) {
       debugPrint('Gagal menyimpan tanaman: $error\n$stackTrace');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tanaman gagal disimpan. Coba lagi.')),
+        AppFeedback.showError(
+          context,
+          'Data tanaman gagal disimpan. Silakan coba lagi.',
         );
       }
       return;

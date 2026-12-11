@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/services/tflite_service.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_detail_app_bar.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import 'data_inspection_page.dart';
 
 class InspectionPhotoSelection {
@@ -110,10 +111,7 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
 
       if (!mounted) return;
 
-      _showMessage(
-        e.message,
-        backgroundColor: Colors.orange.shade800,
-      );
+      AppFeedback.showWarning(context, e.message);
     } catch (e, stackTrace) {
       if (kDebugMode) {
         debugPrint('Error saat inferensi TFLite: $e');
@@ -122,10 +120,9 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
 
       if (!mounted) return;
 
-      _showMessage(
-        'Analisis gagal. Periksa foto dan konfigurasi model, '
-        'lalu coba kembali.',
-        backgroundColor: Colors.red.shade700,
+      AppFeedback.showError(
+        context,
+        'Gambar tidak dapat dianalisis. Silakan coba foto lainnya.',
       );
     } finally {
       if (mounted) {
@@ -134,23 +131,6 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
         });
       }
     }
-  }
-
-  void _showMessage(
-    String message, {
-    required Color backgroundColor,
-  }) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: backgroundColor,
-          duration: const Duration(seconds: 4),
-        ),
-      );
   }
 
   @override

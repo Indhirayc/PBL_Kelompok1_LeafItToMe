@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../data/guide_content_repository.dart';
 import '../../data/guide_data.dart';
 
@@ -84,9 +85,7 @@ class _GuideDetailPageState extends State<GuideDetailPage>
   }
 
   void _showVideoError() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Video tidak dapat dibuka.')));
+    AppFeedback.showWarning(context, 'Video tidak dapat dibuka.');
   }
 
   @override

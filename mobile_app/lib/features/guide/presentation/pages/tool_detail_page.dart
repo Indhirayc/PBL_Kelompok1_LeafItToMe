@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../../data/guide_data.dart';
 import '../widgets/guide_illustrations.dart';
@@ -34,13 +35,9 @@ class ToolDetailPage extends StatelessWidget {
   }
 
   void _showMarketplaceError(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Tautan marketplace untuk ${tool.name} tidak dapat dibuka.',
-        ),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-      ),
+    AppFeedback.showWarning(
+      context,
+      'Tautan marketplace untuk ${tool.name} tidak dapat dibuka.',
     );
   }
 

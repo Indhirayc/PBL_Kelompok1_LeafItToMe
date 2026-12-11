@@ -78,14 +78,7 @@ class HistoryDetailPage extends ConsumerWidget {
       return;
     }
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Tautan marketplace tidak dapat dibuka.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    AppFeedback.showWarning(context, 'Tautan marketplace tidak dapat dibuka.');
   }
 
   @override

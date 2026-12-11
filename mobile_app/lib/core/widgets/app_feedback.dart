@@ -5,30 +5,95 @@ enum AppFeedbackType {
   warning,
   error,
   info,
+  loading,
 }
 
 abstract final class AppFeedback {
-  static void showSuccess(BuildContext context, String message) {
-    _showSnackBar(context, message, AppFeedbackType.success);
+  static void showSuccess(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _showSnackBar(
+      context,
+      message,
+      AppFeedbackType.success,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
-  static void showWarning(BuildContext context, String message) {
-    _showSnackBar(context, message, AppFeedbackType.warning);
+  static void showWarning(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _showSnackBar(
+      context,
+      message,
+      AppFeedbackType.warning,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
-  static void showError(BuildContext context, String message) {
-    _showSnackBar(context, message, AppFeedbackType.error);
+  static void showError(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _showSnackBar(
+      context,
+      message,
+      AppFeedbackType.error,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
   }
 
-  static void showInfo(BuildContext context, String message) {
-    _showSnackBar(context, message, AppFeedbackType.info);
+  static void showInfo(
+    BuildContext context,
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _showSnackBar(
+      context,
+      message,
+      AppFeedbackType.info,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
+  }
+
+  static void showLoading(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(seconds: 10),
+  }) {
+    _showSnackBar(
+      context,
+      message,
+      AppFeedbackType.loading,
+      duration: duration,
+    );
+  }
+
+  static void hide(BuildContext context) {
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
   }
 
   static void _showSnackBar(
     BuildContext context,
     String message,
-    AppFeedbackType type,
-  ) {
+    AppFeedbackType type, {
+    Duration duration = const Duration(seconds: 3),
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
 
@@ -47,10 +112,27 @@ abstract final class AppFeedback {
             borderRadius: BorderRadius.circular(14),
             side: BorderSide(color: palette.border, width: 1),
           ),
-          duration: const Duration(seconds: 3),
+          duration: duration,
+          action: (actionLabel != null && onAction != null)
+              ? SnackBarAction(
+                  label: actionLabel,
+                  textColor: palette.snackForeground,
+                  onPressed: onAction,
+                )
+              : null,
           content: Row(
             children: [
-              Icon(palette.icon, color: palette.snackForeground, size: 20),
+              if (type == AppFeedbackType.loading)
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: palette.snackForeground,
+                  ),
+                )
+              else
+                Icon(palette.icon, color: palette.snackForeground, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -322,6 +404,18 @@ class _FeedbackPalette {
         ),
       AppFeedbackType.info => _FeedbackPalette(
           icon: Icons.info_outline_rounded,
+          accent: isDark ? const Color(0xFF81C784) : const Color(0xFF2F7D4A),
+          border: isDark ? const Color(0xFF2B4A38) : const Color(0xFFD5E6DA),
+          bannerBackground:
+              isDark ? const Color(0xFF19261E) : const Color(0xFFF2F8F4),
+          bannerText:
+              isDark ? const Color(0xFFD8E9DE) : const Color(0xFF183E2D),
+          snackBackground:
+              isDark ? const Color(0xFF203328) : const Color(0xFF183E2D),
+          snackForeground: Colors.white,
+        ),
+      AppFeedbackType.loading => _FeedbackPalette(
+          icon: Icons.hourglass_top_rounded,
           accent: isDark ? const Color(0xFF81C784) : const Color(0xFF2F7D4A),
           border: isDark ? const Color(0xFF2B4A38) : const Color(0xFFD5E6DA),
           bannerBackground:

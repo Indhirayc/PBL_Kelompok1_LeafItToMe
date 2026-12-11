@@ -87,7 +87,8 @@ void main() {
       expect(find.text('Tomat Kebun Belakang'), findsOneWidget);
       expect(find.text('Bacterial Spot (Bercak Bakteri)'), findsOneWidget);
       expect(find.text('Lihat Penanganan ›'), findsOneWidget);
-      expect(find.text('Catatan Model'), findsOneWidget);
+      expect(find.text('Catatan Model'), findsNothing);
+      expect(find.textContaining('Model mengklasifikasikan'), findsNothing);
 
       // Pastikan UI TIDAK menampilkan indikator atau teks persentase confidence
       expect(find.byType(ConfidenceIndicator), findsNothing);

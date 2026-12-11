@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/app_content_layout.dart';
 import '../../../core/widgets/app_detail_app_bar.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../../../core/utils/disease_label_mapper.dart';
 import '../../guide/data/guide_data.dart';
@@ -39,13 +40,9 @@ class TreatmentRecommendationPage extends StatelessWidget {
   }
 
   void _showMarketplaceFallback(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text(
-          'Tautan marketplace produk penanganan tidak dapat dibuka.',
-        ),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-      ),
+    AppFeedback.showWarning(
+      context,
+      'Tautan marketplace produk penanganan tidak dapat dibuka.',
     );
   }
 
@@ -68,14 +65,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
     final guideDisease = _guideDiseaseFor(record.diseaseName);
 
     if (guideDisease == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Detail penyakit belum tersedia.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+      AppFeedback.showInfo(context, 'Detail penyakit belum tersedia.');
       return;
     }
 

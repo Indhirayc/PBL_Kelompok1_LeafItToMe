@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../data/history_data.dart';
 import '../widgets/history_page_header.dart';
@@ -35,13 +36,9 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
   }
 
   void _showMarketplaceFallback(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text(
-          'Tautan marketplace produk penanganan tidak dapat dibuka.',
-        ),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-      ),
+    AppFeedback.showWarning(
+      context,
+      'Tautan marketplace produk penanganan tidak dapat dibuka.',
     );
   }
 
