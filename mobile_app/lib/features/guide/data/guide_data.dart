@@ -502,7 +502,7 @@ abstract final class GuideData {
       shortDescription:
           'Pilih dan uji daya kecambah benih tomat unggul sebelum disemai.',
       description:
-          'Pemilihan benih berkualitas menentukan kekuatan tumbuh tanaman sejak awal. Benih yang baik memiliki daya kecambah tinggi, bebas hama, dan berasal dari kemasan tersegel.',
+          'Pilih benih berkualitas dengan daya kecambah tinggi, bebas hama, dan berasal dari kemasan tersegel untuk memastikan tanaman tumbuh kuat sejak awal.',
       imageAssetPath: 'assets/images/benih_tomat.jpg',
       icon: Icons.eco_outlined,
       toolsAndMaterials: [
@@ -547,7 +547,7 @@ abstract final class GuideData {
       shortDescription:
           'Campurkan tanah subur, kompos matang, dan sekam agar gembur dan porus.',
       description:
-          'Akar tomat membutuhkan media yang gembur, kaya bahan organik, dan memiliki drainase lancar agar tidak mudah mengalami busuk akar.',
+          'Siapkan media tanam yang gembur, kaya bahan organik, dan memiliki drainase lancar agar akar tomat tidak mudah mengalami busuk akar.',
       imageAssetPath: 'assets/images/media_tanam.jpg',
       icon: Icons.landscape_outlined,
       toolsAndMaterials: [
@@ -599,7 +599,7 @@ abstract final class GuideData {
       shortDescription:
           'Semai benih di tray atau pot kecil dengan kelembapan terjaga.',
       description:
-          'Penyemaian bertujuan menumbuhkan bibit muda yang sehat dan seragam di lingkungan terkontrol sebelum dipindahkan ke wadah tanam utama.',
+          'Semaikan benih di lingkungan terkontrol untuk menumbuhkan bibit muda yang sehat dan seragam sebelum dipindahkan ke wadah tanam utama.',
       imageAssetPath: 'assets/images/guide/penyemaian.jpg',
       icon: Icons.grain_outlined,
       toolsAndMaterials: [
@@ -644,7 +644,7 @@ abstract final class GuideData {
       shortDescription:
           'Pindahkan bibit berumur 3–4 minggu (4–5 daun sejati) ke pot utama.',
       description:
-          'Bibit dipindahkan setelah memiliki perakaran cukup kuat dan minimal 4 daun sejati agar siap beradaptasi di wadah tanam permanen.',
+          'Pindahkan bibit setelah memiliki perakaran cukup kuat dan minimal 4 daun sejati agar siap beradaptasi di wadah tanam permanen.',
       imageAssetPath: 'assets/images/guide/pemindahan_bibit.jpg',
       icon: Icons.move_down_outlined,
       toolsAndMaterials: [
@@ -689,7 +689,7 @@ abstract final class GuideData {
       shortDescription:
           'Atur kedalaman tanam, jarak antar pot, dan pasang ajir sejak awal.',
       description:
-          'Penataan posisi tanam dan pemasangan ajir lebih awal mencegah gangguan akar di kemudian hari serta menjaga sirkulasi udara antar tanaman.',
+          'Atur posisi tanam dan pasang ajir sejak awal untuk mencegah gangguan akar di kemudian hari serta menjaga sirkulasi udara antar tanaman.',
       imageAssetPath: 'assets/images/pot_tanam.jpg',
       icon: Icons.yard_outlined,
       toolsAndMaterials: [
@@ -732,7 +732,7 @@ abstract final class GuideData {
       shortDescription:
           'Penuhi sinar matahari 6–8 jam, siram rutin, dan berikan nutrisi dasar.',
       description:
-          'Pada fase vegetatif awal, tanaman fokus membentuk akar, batang, dan daun yang kokoh sebagai fondasi pembungaan.',
+          'Rawat tanaman secara optimal pada fase vegetatif awal untuk membentuk akar, batang, dan daun yang kokoh sebagai fondasi pembungaan.',
       imageAssetPath: 'assets/images/pupuk_organik.jpg',
       icon: Icons.spa_outlined,
       toolsAndMaterials: [
@@ -775,7 +775,7 @@ abstract final class GuideData {
       shortDescription:
           'Pantau tunas air, bunga, serta periksa daun secara berkala dengan LeafItToMe.',
       description:
-          'Pemantauan rutin membantu mendeteksi gejala penyakit daun atau gangguan hama lebih cepat sebelum menyebar ke seluruh tanaman.',
+          'Pantau pertumbuhan tanaman secara rutin untuk mendeteksi gejala penyakit daun atau gangguan hama lebih cepat sebelum menyebar ke seluruh tanaman.',
       imageAssetPath: 'assets/images/ajir_tanaman.jpg',
       icon: Icons.monitor_heart_outlined,
       toolsAndMaterials: [
@@ -818,7 +818,7 @@ abstract final class GuideData {
       shortDescription:
           'Petik buah tomat matang penuh atau mulai memerah dengan tangkainya.',
       description:
-          'Tomat umumnya siap dipanen pada umur 60–90 hari setelah tanam tergantung varietas. Pemetikan yang tepat menjaga kualitas rasa dan merangsang buah berikutnya.',
+          'Panen tomat pada umur 60–90 hari setelah tanam sesuai varietas, lalu petik dengan tepat untuk menjaga kualitas rasa dan merangsang buah berikutnya.',
       imageAssetPath: 'assets/images/guide/masa_panen.jpg',
       icon: Icons.shopping_basket_outlined,
       toolsAndMaterials: [
