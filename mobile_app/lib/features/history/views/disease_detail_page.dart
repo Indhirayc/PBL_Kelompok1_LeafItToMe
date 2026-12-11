@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../data/history_data.dart';
 import '../widgets/history_page_header.dart';
@@ -11,15 +12,6 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
 
   final HistoryRecord record;
 
-  static const Color _background = Color(0xFFF8FAF5);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _secondaryText = Color(0xFF75857B);
-  static const Color _border = Color(0xFFE3EAE4);
-  static const Color _primaryGreen = Color(0xFF2F7D4A);
-  static const Color _accentGreen = Color(0xFFE8F5E9);
-  static const Color _categoryBg = Color(0xFFE2F1E4);
-  static const Color _categoryFg = Color(0xFF2E7D32);
-  static const Color _severityBg = Color(0xFFFBE7D6);
   static const Color _pillBg = Color(0xFF4A5B50);
 
   Future<void> _openMarketplace(BuildContext context, String keyword) async {
@@ -44,22 +36,20 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
   }
 
   void _showMarketplaceFallback(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Tautan marketplace produk penanganan tidak dapat dibuka.',
-        ),
-        backgroundColor: _primaryGreen,
-      ),
+    AppFeedback.showWarning(
+      context,
+      'Tautan marketplace produk penanganan tidak dapat dibuka.',
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final HistoryDisease? disease = HistoryData.byDisease(record.diseaseName);
 
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: AppContentLayout(
         child: SafeArea(
           bottom: false,
@@ -78,33 +68,33 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                   children: [
-                    _buildBanner(disease),
+                    _buildBanner(context, disease),
                     const SizedBox(height: 18),
-                    _buildTitleCard(disease),
+                    _buildTitleCard(context, disease),
                     const SizedBox(height: 22),
-                    const Text(
+                    Text(
                       'Gejala',
                       style: TextStyle(
-                        color: _darkGreen,
+                        color: colorScheme.onSurface,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _buildBulletCard(disease?.symptoms ?? const []),
+                    _buildBulletCard(context, disease?.symptoms ?? const []),
                     const SizedBox(height: 22),
-                    const Text(
+                    Text(
                       'Pencegahan',
                       style: TextStyle(
-                        color: _darkGreen,
+                        color: colorScheme.onSurface,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _buildBulletCard(disease?.preventions ?? const []),
+                    _buildBulletCard(context, disease?.preventions ?? const []),
                     const SizedBox(height: 22),
                     MarketplaceCard(
                       key: const Key('marketplaceButton'),
@@ -127,16 +117,22 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _buildBanner(HistoryDisease? disease) {
+  Widget _buildBanner(BuildContext context, HistoryDisease? disease) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final String severity = disease?.severity ?? 'Risiko Sedang';
     final assetPath = disease?.imageAssetPath;
+    final Color fallbackBg = isDark
+        ? colorScheme.primary.withValues(alpha: 0.16)
+        : const Color(0xFFE8F5E9);
 
     return Container(
       height: 180,
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: _darkGreen,
+        color: isDark ? colorScheme.surface : const Color(0xFF183E2D),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Stack(
@@ -147,11 +143,11 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
               assetPath,
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) => Container(
-                color: _accentGreen,
-                child: const Center(
+                color: fallbackBg,
+                child: Center(
                   child: Icon(
                     Icons.eco_rounded,
-                    color: _primaryGreen,
+                    color: colorScheme.primary,
                     size: 56,
                   ),
                 ),
@@ -159,11 +155,11 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
             )
           else
             Container(
-              color: _accentGreen,
-              child: const Center(
+              color: fallbackBg,
+              child: Center(
                 child: Icon(
                   Icons.eco_rounded,
-                  color: _primaryGreen,
+                  color: colorScheme.primary,
                   size: 56,
                 ),
               ),
@@ -208,22 +204,30 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _buildTitleCard(HistoryDisease? disease) {
+  Widget _buildTitleCard(BuildContext context, HistoryDisease? disease) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final rawSeverityColor = disease?.severityColor ?? const Color(0xFFE65100);
+    final severityFg = isDark
+        ? Color.lerp(rawSeverityColor, Colors.white, 0.30)!
+        : rawSeverityColor;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             record.diseaseName,
-            style: const TextStyle(
-              color: _darkGreen,
+            style: TextStyle(
+              color: colorScheme.onSurface,
               fontSize: 22,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.3,
@@ -232,8 +236,8 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             record.latinName,
-            style: const TextStyle(
-              color: _secondaryText,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
               fontSize: 13,
               fontStyle: FontStyle.italic,
             ),
@@ -245,13 +249,17 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
             children: [
               _buildChip(
                 disease?.category ?? 'Penyakit Tanaman',
-                _categoryBg,
-                _categoryFg,
+                isDark
+                    ? colorScheme.primary.withValues(alpha: 0.18)
+                    : const Color(0xFFE2F1E4),
+                colorScheme.primary,
               ),
               _buildChip(
                 disease?.severity ?? 'Risiko Sedang',
-                _severityBg,
-                disease?.severityColor ?? const Color(0xFFE65100),
+                isDark
+                    ? rawSeverityColor.withValues(alpha: 0.22)
+                    : const Color(0xFFFBE7D6),
+                severityFg,
               ),
             ],
           ),
@@ -278,19 +286,20 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
     );
   }
 
-  Widget _buildBulletCard(List<String> items) {
+  Widget _buildBulletCard(BuildContext context, List<String> items) {
+    final colorScheme = Theme.of(context).colorScheme;
     if (items.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _border),
+          border: Border.all(color: colorScheme.outlineVariant),
         ),
-        child: const Text(
+        child: Text(
           'Belum ada informasi.',
-          style: TextStyle(color: _secondaryText, fontSize: 13),
+          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
         ),
       );
     }
@@ -299,9 +308,9 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         children: [
@@ -309,12 +318,12 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 7),
+                Padding(
+                  padding: const EdgeInsets.only(top: 7),
                   child: Text(
                     '•',
                     style: TextStyle(
-                      color: _primaryGreen,
+                      color: colorScheme.primary,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -324,8 +333,8 @@ class HistoryDiseaseDetailPage extends StatelessWidget {
                 Expanded(
                   child: Text(
                     items[i],
-                    style: const TextStyle(
-                      color: _darkGreen,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
                       fontSize: 14,
                       height: 1.4,
                     ),

@@ -1,4 +1,10 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../data/repositories/user_repository.dart';
 
 import '../../features/auth/presentation/pages/forgot_password_page.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
@@ -9,18 +15,30 @@ import '../../features/detection/presentation/pages/detection_result_page.dart';
 import '../../features/detection/presentation/pages/photo_preview_page.dart';
 import '../../features/detection/presentation/pages/photo_source_page.dart';
 import '../../features/guide/data/guide_data.dart';
+import '../../features/guide/presentation/pages/daily_care_detail_page.dart';
 import '../../features/guide/presentation/pages/disease_detail_page.dart';
 import '../../features/guide/presentation/pages/guide_detail_page.dart';
 import '../../features/guide/presentation/pages/guide_list_page.dart';
+import '../../features/guide/presentation/pages/planting_stage_detail_page.dart';
 import '../../features/guide/presentation/pages/tool_detail_page.dart';
+import '../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../features/plants/views/add_plant_page.dart';
 import '../../features/plants/views/edit_plant_page.dart';
 import '../../features/plants/views/plant_detail_page.dart';
 import '../../features/plants/views/plant_list_page.dart';
 import '../../features/profile/presentation/pages/about_page.dart';
+import '../../features/profile/presentation/pages/account_security_page.dart';
+import '../../features/profile/presentation/pages/app_preferences_page.dart';
+import '../../features/profile/presentation/pages/change_password_page.dart';
+import '../../features/profile/presentation/pages/help_and_about_page.dart';
 import '../../features/profile/presentation/pages/help_faq_page.dart';
 import '../../features/profile/presentation/pages/personal_information_page.dart';
 import '../../features/profile/presentation/pages/profile_page.dart';
+import '../../features/reminders/models/plant_reminder.dart';
+import '../../features/reminders/views/notification_settings_page.dart';
+import '../../features/reminders/views/notifications_and_reminders_page.dart';
+import '../../features/reminders/views/reminder_form_page.dart';
+import '../../features/reminders/views/reminders_page.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
 import '../../features/history/data/history_data.dart' as history_data;
 import '../../features/history/views/treatment_recommendation_page.dart';
@@ -28,10 +46,109 @@ import '../../features/history/views/history_page.dart';
 import '../../features/plants/views/history_detail_page.dart';
 import '../../features/sync/views/sync_status_page.dart';
 
+class _AuthRouterRefreshNotifier extends ChangeNotifier {
+  _AuthRouterRefreshNotifier(UserRepository userRepository) {
+    if (userRepository.usesPhpAuth || Firebase.apps.isNotEmpty) {
+      _subscription = userRepository.authStateChanges.listen((_) {
+        notifyListeners();
+      });
+    }
+  }
+
+  StreamSubscription<dynamic>? _subscription;
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+}
+
 abstract final class AppRouter {
-  static final GoRouter router = GoRouter(
-    initialLocation: '/splash',
-    routes: [
+  static const Set<String> _publicRoutes = {
+    '/onboarding',
+    '/splash',
+    '/login',
+    '/register',
+    '/forgot-password',
+  };
+
+  static GoRouter? _activeRouter;
+
+  static GoRouter get activeRouter => _activeRouter ?? router;
+
+  static set activeRouter(GoRouter value) {
+    _activeRouter = value;
+  }
+
+  static String? evaluateRedirect({
+    required String location,
+    required Uri uri,
+    required UserRepository userRepository,
+    bool Function()? isLoggedInOverride,
+  }) {
+    if (isLoggedInOverride == null &&
+        !userRepository.usesPhpAuth &&
+        Firebase.apps.isEmpty) {
+      return _publicRoutes.contains(location) ? null : '/splash';
+    }
+
+    final isLoggedIn = isLoggedInOverride != null
+        ? isLoggedInOverride()
+        : userRepository.isAuthenticated;
+
+    if (!isLoggedIn && !_publicRoutes.contains(location)) {
+      debugPrint(
+        '[AppRouter] redirect $location -> /onboarding (unauthenticated)',
+      );
+      return '/onboarding';
+    }
+    if (isLoggedIn &&
+        (location == '/login' ||
+            location == '/register' ||
+            (location == '/onboarding' &&
+                uri.queryParameters['replay'] != 'true'))) {
+      debugPrint('[AppRouter] redirect $location -> /home (authenticated)');
+      return '/home';
+    }
+    return null;
+  }
+
+  static GoRouter createRouter({
+    required UserRepository userRepository,
+    bool Function()? isLoggedInOverride,
+    String initialLocation = '/splash',
+  }) {
+    final refreshNotifier = _AuthRouterRefreshNotifier(userRepository);
+    return GoRouter(
+      initialLocation: initialLocation,
+      refreshListenable: refreshNotifier,
+      redirect: (context, state) => evaluateRedirect(
+        location: state.matchedLocation,
+        uri: state.uri,
+        userRepository: userRepository,
+        isLoggedInOverride: isLoggedInOverride,
+      ),
+      routes: _routes,
+    );
+  }
+
+  static final UserRepository _defaultUserRepository = UserRepository();
+
+  static final GoRouter router = createRouter(
+    userRepository: _defaultUserRepository,
+  );
+
+  static final List<RouteBase> _routes = [
+      GoRoute(
+        path: '/onboarding',
+        name: 'onboarding',
+        builder: (context, state) => OnboardingPage(
+          replay: state.uri.queryParameters['replay'] == 'true',
+          forceOnboarding:
+              state.uri.queryParameters['force'] == 'true' || kForceOnboarding,
+        ),
+      ),
       GoRoute(
         path: '/splash',
         name: 'splash',
@@ -114,6 +231,28 @@ abstract final class AppRouter {
           return DiseaseDetailPage(disease: disease);
         },
       ),
+      GoRoute(
+        path: '/guides/planting-stage-detail',
+        name: 'planting-stage-detail',
+        builder: (context, state) {
+          final stage = state.extra;
+          if (stage is! PlantingStageModel) {
+            return const GuideDetailPage(initialTabIndex: 1);
+          }
+          return PlantingStageDetailPage(stage: stage);
+        },
+      ),
+      GoRoute(
+        path: '/guides/daily-care-detail',
+        name: 'daily-care-detail',
+        builder: (context, state) {
+          final care = state.extra;
+          if (care is! DailyCareModel) {
+            return const GuideDetailPage(initialTabIndex: 2);
+          }
+          return DailyCareDetailPage(care: care);
+        },
+      ),
 
       // Plants
       GoRoute(
@@ -122,7 +261,7 @@ abstract final class AppRouter {
         builder: (context, state) {
           final nextId = state.extra;
 
-          return AddPlantPage(nextId: nextId is String ? nextId : 'TMT-001');
+          return AddPlantPage(nextId: nextId is String ? nextId : null);
         },
       ),
       GoRoute(
@@ -178,6 +317,7 @@ abstract final class AppRouter {
 
             return HistoryDetailPage(
               record: HistoryRecord(
+                scanId: record.id,
                 plantId: record.plantId,
                 plantName:
                     selectedPlant?.name ?? record.plantName ?? 'Tanaman Tomat',
@@ -196,16 +336,7 @@ abstract final class AppRouter {
             return HistoryDetailPage(record: record);
           }
 
-          return const HistoryDetailPage(
-            record: HistoryRecord(
-              plantId: 'TMT-001',
-              plantName: 'Tomat Pot Depan',
-              disease: 'Healthy',
-              date: '28 September 2026',
-              accuracy: '96%',
-              note: 'Daun tampak hijau segar dan tidak ditemukan gejala penyakit.',
-            ),
-          );
+          return const HistoryPage();
         },
       ),
       GoRoute(
@@ -248,9 +379,7 @@ abstract final class AppRouter {
             );
           }
 
-          return TreatmentRecommendationPage(
-            record: history_data.HistoryData.records.first,
-          );
+          return const HistoryPage();
         },
       ),
 
@@ -261,15 +390,11 @@ abstract final class AppRouter {
         builder: (context, state) {
           final plant = state.extra;
 
-          return DataInspectionPage(
-            plant: plant is InspectionPlant
-                ? plant
-                : const InspectionPlant(
-                    name: 'Tomat Pot Depan',
-                    id: 'TMT-001',
-                    location: 'Teras depan',
-                  ),
-          );
+          if (plant is! InspectionPlant) {
+            return const PlantListPage();
+          }
+
+          return DataInspectionPage(plant: plant);
         },
       ),
       GoRoute(
@@ -278,19 +403,11 @@ abstract final class AppRouter {
         builder: (context, state) {
           final draft = state.extra;
 
-          return PhotoSourcePage(
-            draft: draft is InspectionDraft
-                ? draft
-                : InspectionDraft(
-                    plant: const InspectionPlant(
-                      name: 'Tomat Pot Depan',
-                      id: 'TMT-001',
-                      location: 'Teras depan',
-                    ),
-                    inspectionDate: DateTime.now(),
-                    note: '',
-                  ),
-          );
+          if (draft is! InspectionDraft) {
+            return const PlantListPage();
+          }
+
+          return PhotoSourcePage(draft: draft);
         },
       ),
       GoRoute(
@@ -299,22 +416,11 @@ abstract final class AppRouter {
         builder: (context, state) {
           final selection = state.extra;
 
-          return PhotoPreviewPage(
-            selection: selection is InspectionPhotoSelection
-                ? selection
-                : InspectionPhotoSelection(
-                    draft: InspectionDraft(
-                      plant: const InspectionPlant(
-                        name: 'Tomat Pot Depan',
-                        id: 'TMT-001',
-                        location: 'Teras depan',
-                      ),
-                      inspectionDate: DateTime.now(),
-                      note: '',
-                    ),
-                    source: 'Galeri',
-                  ),
-          );
+          if (selection is! InspectionPhotoSelection) {
+            return const PlantListPage();
+          }
+
+          return PhotoPreviewPage(selection: selection);
         },
       ),
       GoRoute(
@@ -323,32 +429,51 @@ abstract final class AppRouter {
         builder: (context, state) {
           final selection = state.extra;
 
-          return DetectionResultPage(
-            selection: selection is InspectionPhotoSelection
-                ? selection
-                : InspectionPhotoSelection(
-                    draft: InspectionDraft(
-                      plant: const InspectionPlant(
-                        name: 'Tomat Pot Depan',
-                        id: 'TMT-001',
-                        location: 'Teras depan',
-                      ),
-                      inspectionDate: DateTime.now(),
-                      note: '',
-                    ),
-                    source: 'Galeri',
-                  ),
-          );
+          if (selection is! InspectionPhotoSelection) {
+            return const PlantListPage();
+          }
+
+          return DetectionResultPage(selection: selection);
         },
       ),
 
       // Profile
+      GoRoute(
+        path: '/account-security',
+        name: 'account-security',
+        builder: (context, state) => const AccountSecurityPage(),
+      ),
+      GoRoute(
+        path: '/app-preferences',
+        name: 'app-preferences',
+        builder: (context, state) => const AppPreferencesPage(),
+      ),
+      GoRoute(
+        path: '/notifications-reminders',
+        name: 'notifications-reminders',
+        builder: (context, state) => const NotificationsAndRemindersPage(),
+      ),
+      GoRoute(
+        path: '/help-about',
+        name: 'help-about',
+        builder: (context, state) => const HelpAndAboutPage(),
+      ),
       GoRoute(
         path: '/personal-information',
         name: 'personal-information',
         builder: (context, state) {
           return const PersonalInformationPage();
         },
+      ),
+      GoRoute(
+        path: '/change-password',
+        name: 'change-password',
+        builder: (context, state) => const ChangePasswordPage(),
+      ),
+      GoRoute(
+        path: '/notification-settings',
+        name: 'notification-settings',
+        builder: (context, state) => const NotificationSettingsPage(),
       ),
       GoRoute(
         path: '/help-faq',
@@ -374,6 +499,27 @@ abstract final class AppRouter {
           );
         },
       ),
-    ],
-  );
+
+      // Reminders
+      GoRoute(
+        path: '/reminders',
+        name: 'reminders',
+        builder: (context, state) => const RemindersPage(),
+      ),
+      GoRoute(
+        path: '/reminders/add',
+        name: 'add-reminder',
+        builder: (context, state) => const ReminderFormPage(),
+      ),
+      GoRoute(
+        path: '/reminders/edit',
+        name: 'edit-reminder',
+        builder: (context, state) {
+          final reminder = state.extra;
+          return ReminderFormPage(
+            reminder: reminder is PlantReminder ? reminder : null,
+          );
+        },
+      ),
+    ];
 }

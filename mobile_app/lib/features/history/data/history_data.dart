@@ -131,109 +131,9 @@ class HistoryRecord {
 }
 
 abstract final class HistoryData {
-  static final List<HistoryPlant> plants = [
-    HistoryPlant(
-      id: 'TMT-001',
-      name: 'Tomat Pot Depan',
-      location: 'Teras depan',
-    ),
-    HistoryPlant(
-      id: 'TMT-002',
-      name: 'Tomat Kebun Belakang',
-      location: 'Kebun belakang',
-    ),
-  ];
+  static final List<HistoryPlant> plants = [];
 
-  static final List<HistoryRecord> records = [
-    HistoryRecord(
-      id: 'H-001',
-      plantId: 'TMT-001',
-      diseaseName: 'Healthy',
-      latinName: 'Solanum lycopersicum',
-      date: DateTime(2026, 9, 28, 14, 30),
-      accuracy: 96,
-      isHealthy: true,
-      note: 'Daun tampak hijau segar, tidak ditemukan bercak.',
-      photoAssetPath: 'assets/images/tomato_plant.png',
-    ),
-    HistoryRecord(
-      id: 'H-002',
-      plantId: 'TMT-001',
-      diseaseName: 'Bacterial Spot',
-      latinName: 'Xanthomonas spp.',
-      date: DateTime(2026, 9, 18, 9, 15),
-      accuracy: 89,
-      isHealthy: false,
-      note: 'Terdapat bercak cokelat pada beberapa daun.',
-      photoAssetPath: 'assets/images/bacterial_spot.jpg',
-    ),
-    HistoryRecord(
-      id: 'H-003',
-      plantId: 'TMT-001',
-      diseaseName: 'Healthy',
-      latinName: 'Solanum lycopersicum',
-      date: DateTime(2026, 9, 2, 16, 45),
-      accuracy: 94,
-      isHealthy: true,
-      note: 'Tanaman dalam kondisi sehat.',
-      photoAssetPath: 'assets/images/tomato_plant.png',
-    ),
-    HistoryRecord(
-      id: 'H-004',
-      plantId: 'TMT-001',
-      diseaseName: 'Leaf Mold',
-      latinName: 'Passalora fulva',
-      date: DateTime(2026, 8, 24, 11, 20),
-      accuracy: 91,
-      isHealthy: false,
-      note: 'Terlihat bercak kekuningan dan lapisan seperti jamur pada daun.',
-      photoAssetPath: 'assets/images/leaf_mold.jpg',
-    ),
-    HistoryRecord(
-      id: 'H-005',
-      plantId: 'TMT-001',
-      diseaseName: 'Late Blight',
-      latinName: 'Phytophthora infestans',
-      date: DateTime(2026, 8, 12, 8, 10),
-      accuracy: 87,
-      isHealthy: false,
-      note: 'Ditemukan bercak berwarna cokelat gelap pada bagian tepi daun.',
-      photoAssetPath: 'assets/images/late_blight.jpg',
-    ),
-    HistoryRecord(
-      id: 'H-006',
-      plantId: 'TMT-002',
-      diseaseName: 'Healthy',
-      latinName: 'Solanum lycopersicum',
-      date: DateTime(2026, 9, 25, 15, 0),
-      accuracy: 95,
-      isHealthy: true,
-      note: 'Kondisi tanaman sehat dan daun tidak menunjukkan gejala penyakit.',
-      photoAssetPath: 'assets/images/tomato_plant.png',
-    ),
-    HistoryRecord(
-      id: 'H-007',
-      plantId: 'TMT-002',
-      diseaseName: 'Leaf Mold',
-      latinName: 'Passalora fulva',
-      date: DateTime(2026, 9, 10, 10, 30),
-      accuracy: 88,
-      isHealthy: false,
-      note: 'Ditemukan bercak kekuningan pada permukaan bagian atas daun.',
-      photoAssetPath: 'assets/images/leaf_mold.jpg',
-    ),
-    HistoryRecord(
-      id: 'H-008',
-      plantId: 'TMT-002',
-      diseaseName: 'Late Blight',
-      latinName: 'Phytophthora infestans',
-      date: DateTime(2026, 8, 22, 13, 40),
-      accuracy: 90,
-      isHealthy: false,
-      note: 'Ditemukan bercak basah kehitaman pada bagian tepi daun.',
-      photoAssetPath: 'assets/images/late_blight.jpg',
-    ),
-  ];
+  static final List<HistoryRecord> records = [];
 
   static const HistoryDisease bacterialSpot = HistoryDisease(
     name: 'Bacterial Spot',
@@ -454,29 +354,76 @@ abstract final class HistoryData {
   /// Memuat riwayat yang tersimpan di SQLite (milik user yang sedang login)
   /// lalu menggabungkannya ke [records] berdasarkan ID.
   /// Data contoh di atas tetap dipakai bila database kosong/gagal dimuat.
-  static final Set<String> _persistedLoadedUserIds = {};
+  static final Set<String> _cloudSyncedUserIds = {};
+
+  static bool hasCloudSynced(String userId) =>
+      _cloudSyncedUserIds.contains(userId);
+
+  static void markCloudSynced(String userId) {
+    if (userId != 'user-local' && userId.isNotEmpty) {
+      _cloudSyncedUserIds.add(userId);
+    }
+  }
+
+  /// Membersihkan cache sesi di memori saat logout tanpa menghapus data SQLite.
+  static void clearSessionCache() {
+    _cloudSyncedUserIds.clear();
+    records.clear();
+    plants.clear();
+  }
+
+  /// Menghapus satu record riwayat dari cache memori saat ini.
+  static void removeRecord(String id, {String? userId}) {
+    records.removeWhere(
+      (record) =>
+          record.id == id && (userId == null || record.userId == userId),
+    );
+  }
 
   static Future<void> loadPersistedRecords({
     String userId = 'user-local',
+    ScanRepository? scanRepository,
+    PlantRepository? plantRepository,
   }) async {
-    if (_persistedLoadedUserIds.contains(userId)) return;
     try {
-      await loadPersistedPlants(userId: userId);
+      await loadPersistedPlants(repository: plantRepository, userId: userId);
       if (userId == 'user-local') {
-        _persistedLoadedUserIds.add(userId);
         return;
       }
 
-      final scans = await ScanRepository().getUserHistory(userId);
-      final existingIds = records
-          .where((record) => record.userId == userId)
-          .map((record) => record.id)
-          .toSet();
-      for (final scan in scans) {
-        if (existingIds.contains(scan.id)) continue;
-        records.add(recordFromScan(scan));
+      final repo = scanRepository ?? ScanRepository();
+      if (!_cloudSyncedUserIds.contains(userId)) {
+        if (scanRepository != null) {
+          final restoredOk = await repo.restoreCloudScansWithResult(userId);
+          if (restoredOk) {
+            _cloudSyncedUserIds.add(userId);
+          }
+        } else {
+          await repo.restoreCloudScans(userId);
+          _cloudSyncedUserIds.add(userId);
+        }
       }
-      _persistedLoadedUserIds.add(userId);
+
+      final scans = await repo.getUserHistory(userId);
+      debugPrint(
+        '[ScanSync] HistoryData.loadPersistedRecords user=$userId '
+        'sqliteScans=${scans.length} cloudSynced=${_cloudSyncedUserIds.contains(userId)}',
+      );
+      final indexById = <String, int>{};
+      for (var i = 0; i < records.length; i++) {
+        if (records[i].userId == userId) {
+          indexById[records[i].id] = i;
+        }
+      }
+      for (final scan in scans) {
+        final mapped = recordFromScan(scan);
+        final existingIndex = indexById[scan.id];
+        if (existingIndex == null) {
+          records.add(mapped);
+        } else {
+          records[existingIndex] = mapped;
+        }
+      }
     } catch (e) {
       debugPrint('Gagal memuat riwayat tersimpan: $e');
     }

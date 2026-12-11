@@ -10,29 +10,26 @@ class MarketplaceCard extends StatelessWidget {
   final String description;
   final VoidCallback onPressed;
 
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _primaryGreen = Color(0xFF2F7D4A);
-  static const Color _secondaryText = Color(0xFF75857B);
-  static const Color _border = Color(0xFFDDE7DE);
-
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
+          Text(
             'Cari Produk yang Dibutuhkan',
             style: TextStyle(
-              color: _darkGreen,
+              color: colorScheme.onSurface,
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
@@ -40,8 +37,8 @@ class MarketplaceCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             description,
-            style: const TextStyle(
-              color: _secondaryText,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
               fontSize: 13,
               height: 1.4,
             ),
@@ -53,8 +50,8 @@ class MarketplaceCard extends StatelessWidget {
             child: ElevatedButton.icon(
               onPressed: onPressed,
               style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryGreen,
-                foregroundColor: Colors.white,
+                backgroundColor: colorScheme.primary,
+                foregroundColor: colorScheme.onPrimary,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 shape: RoundedRectangleBorder(

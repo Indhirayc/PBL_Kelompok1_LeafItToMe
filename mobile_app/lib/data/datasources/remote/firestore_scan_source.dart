@@ -6,7 +6,11 @@ abstract interface class FirestoreScanWriter {
   Future<void> saveScanRecord(ScanRecordModel record);
 }
 
-class FirestoreScanSource implements FirestoreScanWriter {
+abstract interface class FirestoreScanReader {
+  Future<List<ScanRecordModel>> getUserScans(String userId);
+}
+
+class FirestoreScanSource implements FirestoreScanWriter, FirestoreScanReader {
   final FirebaseFirestore _firestore;
 
   FirestoreScanSource({FirebaseFirestore? firestore})
@@ -36,6 +40,7 @@ class FirestoreScanSource implements FirestoreScanWriter {
   }
 
   /// Mengambil riwayat scan user dalam bentuk `List<ScanRecordModel>`
+  @override
   Future<List<ScanRecordModel>> getUserScans(String userId) async {
     final query = await _firestore
         .collection('users')
@@ -49,6 +54,7 @@ class FirestoreScanSource implements FirestoreScanWriter {
       return ScanRecordModel(
         id: doc.id,
         userId: data['user_id'] ?? userId,
+        plantId: data['plant_id'] as String?,
         diseaseName: data['disease_name'] ?? '',
         confidence: (data['confidence'] as num?)?.toDouble() ?? 0.0,
         localImagePath: '',

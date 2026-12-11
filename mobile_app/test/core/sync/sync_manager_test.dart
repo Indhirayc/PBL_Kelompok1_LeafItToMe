@@ -1,7 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/core/network/api_config.dart';
+import 'package:mobile_app/core/providers/database_providers.dart';
+import 'package:mobile_app/core/providers/network_providers.dart';
 import 'package:mobile_app/core/sync/sync_manager.dart';
+import 'package:mobile_app/core/sync/sync_providers.dart';
 import 'package:mobile_app/data/datasources/local/app_database.dart';
 import 'package:mobile_app/data/datasources/remote/cloudinary_source.dart';
 import 'package:mobile_app/data/datasources/remote/firestore_scan_source.dart';
@@ -78,8 +83,94 @@ void main() {
       (await appDatabase.getUnsyncedScans('user-1')).map((scan) => scan.id),
       unorderedEquals(['scan-firestore-failure', 'scan-upload-failure']),
     );
-    expect(await appDatabase.syncQueueDao.getPending(), hasLength(2));
+    final pendingQueue = await appDatabase.syncQueueDao.getPending();
+    expect(
+      pendingQueue.where((row) => row['entity_type'] == 'scan'),
+      hasLength(2),
+    );
   });
+
+  test(
+    'fails gracefully without calling unsigned Cloudinary upload when API_BASE_URL is unconfigured',
+    () async {
+      const plant = Plant(
+        id: 'sync-plant',
+        name: 'Tomato',
+        location: 'Garden',
+        plantedDate: '2026-10-01',
+        lastInspectionDate: 'Belum ada pemeriksaan',
+        status: 'Sehat',
+        userId: 'user-1',
+      );
+      await plantRepository.create(plant);
+
+      await appDatabase.saveScanResult(
+        _makeScan('scan-unconfigured', '/local/leaf.jpg'),
+      );
+
+      final manager = SyncManager(
+        localDb: appDatabase,
+        apiConfig: const ApiConfig(baseUrl: ''),
+      );
+
+      final result = await manager.syncPendingRecords('user-1');
+
+      expect(result.syncedIds, isEmpty);
+      expect(result.failedIds, ['scan-unconfigured']);
+      expect(result.errors, hasLength(1));
+      expect(result.errors.first, contains('API_BASE_URL'));
+      expect(result.errors.first, isNot(contains('Unsigned Cloudinary upload')));
+
+      final stillPending = await appDatabase.getUnsyncedScans('user-1');
+      expect(stillPending.map((scan) => scan.id), ['scan-unconfigured']);
+    },
+  );
+
+  test(
+    'scanRepositoryProvider injects configured syncManagerProvider instead of bare SyncManager()',
+    () async {
+      const plant = Plant(
+        id: 'sync-plant-prov',
+        name: 'Tomato',
+        location: 'Garden',
+        plantedDate: '2026-10-01',
+        lastInspectionDate: 'Belum ada pemeriksaan',
+        status: 'Sehat',
+        userId: 'user-1',
+      );
+      await plantRepository.create(plant);
+      await appDatabase.saveScanResult(
+        _makeScan('scan-prov-1', '').copyWith(plantId: 'sync-plant-prov'),
+      );
+
+      final fakeSyncManager = SyncManager(
+        localDb: appDatabase,
+        apiConfig: const ApiConfig(
+          baseUrl: 'https://mat-psi-assessed-via.trycloudflare.com/api',
+        ),
+        firestoreSource: _FakeFirestoreWriter(),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(appDatabase),
+          syncManagerProvider.overrideWithValue(fakeSyncManager),
+          apiConfigProvider.overrideWithValue(
+            const ApiConfig(
+              baseUrl: 'https://mat-psi-assessed-via.trycloudflare.com/api',
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Verify scanRepositoryProvider delegates to syncManagerProvider rather than bare SyncManager().
+      final repo = container.read(scanRepositoryProvider);
+      final result = await repo.triggerSync('user-1');
+      expect(result.syncedIds, ['scan-prov-1']);
+      expect(result.failedIds, isEmpty);
+    },
+  );
 }
 
 ScanRecordModel _makeScan(String id, String localPath) => ScanRecordModel(

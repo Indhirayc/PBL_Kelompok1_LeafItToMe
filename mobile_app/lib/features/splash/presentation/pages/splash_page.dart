@@ -4,12 +4,36 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
+import '../../../../core/auth/auth_session_storage.dart';
+import '../../../../core/providers/auth_providers.dart';
+import '../../../../data/repositories/user_repository.dart';
+import '../../../../firebase_options.dart';
+import '../../../onboarding/data/onboarding_storage.dart';
 
 class SplashPage extends StatefulWidget {
-  const SplashPage({super.key});
+  const SplashPage({
+    super.key,
+    this.onboardingStorage,
+    this.ensureFirebaseInitialized,
+    this.isLoggedInChecker,
+    this.minimumDisplayDuration = const Duration(seconds: 3),
+    this.forceOnboarding = _defaultForceOnboarding,
+  });
+
+  static const bool _defaultForceOnboarding = bool.fromEnvironment(
+    'FORCE_ONBOARDING',
+    defaultValue: false,
+  );
+
+  final OnboardingStorage? onboardingStorage;
+  final Future<void> Function()? ensureFirebaseInitialized;
+  final bool Function()? isLoggedInChecker;
+  final Duration minimumDisplayDuration;
+  final bool forceOnboarding;
 
   @override
   State<SplashPage> createState() => _SplashPageState();
@@ -17,50 +41,165 @@ class SplashPage extends StatefulWidget {
 
 class _SplashPageState extends State<SplashPage>
     with SingleTickerProviderStateMixin {
-  Timer? _navigationTimer;
+  Timer? _minDisplayTimer;
+  Timer? _initTimeoutTimer;
   late final AnimationController _progressController;
+  bool _hasNavigated = false;
 
   @override
   void initState() {
     super.initState();
 
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: Color(0xFFFBFCF6),
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
-    );
-
     _progressController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 3),
+      duration: widget.minimumDisplayDuration,
     )..forward();
 
-    _navigationTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) {
-        // Sudah login → langsung home, belum → halaman login
-        final bool isLoggedIn =
-            Firebase.apps.isNotEmpty &&
-            FirebaseAuth.instance.currentUser != null;
-        context.goNamed(isLoggedIn ? 'home' : 'login');
+    unawaited(_initializeAndNavigate());
+  }
+
+  Future<void> _initializeAndNavigate() async {
+    final minDelayCompleter = Completer<void>();
+    _minDisplayTimer = Timer(widget.minimumDisplayDuration, () {
+      if (!minDelayCompleter.isCompleted) {
+        minDelayCompleter.complete();
       }
     });
+
+    final results = await Future.wait<Object?>([
+      minDelayCompleter.future,
+      _resolveStartupRoute(),
+    ]);
+
+    if (!mounted || _hasNavigated) return;
+    final targetRoute = results[1] as String? ?? 'login';
+    _hasNavigated = true;
+
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      debugPrint(
+        '[Splash] Navigating to $targetRoute (forceOnboarding=${widget.forceOnboarding})',
+      );
+      if (targetRoute == 'onboarding' && widget.forceOnboarding) {
+        router.goNamed(
+          targetRoute,
+          queryParameters: const {'force': 'true'},
+        );
+      } else {
+        router.goNamed(targetRoute);
+      }
+    }
+  }
+
+  UserRepository? _maybeReadUserRepository() {
+    try {
+      return ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(userRepositoryProvider);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String> _resolveStartupRoute() async {
+    final userRepo = _maybeReadUserRepository();
+    final bool isLoggedIn;
+    if (widget.isLoggedInChecker != null) {
+      await _safeInitializeFirebase();
+      if (!mounted) return 'login';
+      isLoggedIn = _safeIsLoggedIn();
+    } else if (userRepo != null && userRepo.usesPhpAuth) {
+      final status = await userRepo.restoreSession();
+      if (!mounted) return 'login';
+      isLoggedIn =
+          status == AuthSessionStatus.authenticated ||
+          status == AuthSessionStatus.offlineAuthenticated;
+    } else {
+      await _safeInitializeFirebase();
+      if (!mounted) return 'login';
+      isLoggedIn = _safeIsLoggedIn();
+    }
+
+    final String targetRoute = isLoggedIn ? 'home' : 'onboarding';
+    debugPrint(
+      '[Splash] _resolveStartupRoute -> $targetRoute '
+      '(isLoggedIn=$isLoggedIn, forceOnboarding=${widget.forceOnboarding})',
+    );
+    return targetRoute;
+  }
+
+  Future<void> _safeInitializeFirebase() async {
+    try {
+      final Future<void> initFuture;
+      if (widget.ensureFirebaseInitialized != null) {
+        initFuture = widget.ensureFirebaseInitialized!();
+      } else if (Firebase.apps.isEmpty) {
+        initFuture = Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      } else {
+        return;
+      }
+
+      final timeoutCompleter = Completer<void>();
+      _initTimeoutTimer?.cancel();
+      _initTimeoutTimer = Timer(const Duration(seconds: 8), () {
+        if (!timeoutCompleter.isCompleted) {
+          timeoutCompleter.complete();
+        }
+      });
+
+      await Future.any<void>([
+        initFuture.then((_) {}),
+        timeoutCompleter.future,
+      ]);
+    } catch (e) {
+      debugPrint('Splash gagal memastikan inisialisasi Firebase: $e');
+    } finally {
+      _initTimeoutTimer?.cancel();
+      _initTimeoutTimer = null;
+    }
+  }
+
+  bool _safeIsLoggedIn() {
+    try {
+      if (widget.isLoggedInChecker != null) {
+        return widget.isLoggedInChecker!();
+      }
+      return Firebase.apps.isNotEmpty &&
+          FirebaseAuth.instance.currentUser != null;
+    } catch (e) {
+      debugPrint('Gagal memeriksa sesi autentikasi: $e');
+      return false;
+    }
   }
 
   @override
   void dispose() {
-    _navigationTimer?.cancel();
+    _minDisplayTimer?.cancel();
+    _initTimeoutTimer?.cancel();
     _progressController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: theme.scaffoldBackgroundColor,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
+    );
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFBFCF6),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -102,9 +241,9 @@ class _SplashContent extends StatelessWidget {
     final double contentWidth = maxWidth.clamp(0.0, isTablet ? 520.0 : 430.0);
 
     final double logoSize = _responsiveValue(
-      normal: maxWidth * 0.21,
-      minimum: isLandscape ? 58 : 72,
-      maximum: isTablet ? 112 : 92,
+      normal: maxWidth * 0.28,
+      minimum: isLandscape ? 72 : 96,
+      maximum: isTablet ? 136 : 116,
     );
 
     final double titleFontSize = _responsiveValue(
@@ -183,7 +322,9 @@ class _SplashContent extends StatelessWidget {
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   style: TextStyle(
-                    color: const Color(0xFF0F402B),
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF34A853)
+                        : const Color(0xFF0F402B),
                     fontSize: titleFontSize,
                     fontWeight: FontWeight.w700,
                     height: 1,
@@ -200,7 +341,9 @@ class _SplashContent extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 style: TextStyle(
-                  color: const Color(0xFF40614D),
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF66BB6A)
+                      : const Color(0xFF40614D),
                   fontSize: taglineFontSize,
                   fontWeight: FontWeight.w400,
                   height: 1.4,
@@ -252,14 +395,20 @@ class _SplashBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Positioned.fill(
       child: Image.asset(
-        'assets/images/splash/splash_background.png',
+        isDark
+            ? 'assets/images/splash/splash_background_dark.png'
+            : 'assets/images/splash/splash_background.png',
         fit: BoxFit.cover,
         alignment: Alignment.center,
         filterQuality: FilterQuality.high,
+        gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) {
-          return const ColoredBox(color: Color(0xFFFBFCF6));
+          return ColoredBox(
+            color: isDark ? const Color(0xFF101A18) : const Color(0xFFF6FAF6),
+          );
         },
       ),
     );

@@ -78,24 +78,56 @@ class ScanRecordModel {
     };
   }
 
-  // Dipakai ScanApiSource.saveScan().
+  // Dipakai ScanApiSource.saveScan() & updateScan().
+  // id_pengguna tidak dikirim dari client; server mengambilnya dari Bearer token.
   Map<String, dynamic> toApiJson() {
     return {
       'id_riwayat': id,
-      'id_pengguna': userId,
       'id_tanaman': plantId,
       'nama_tanaman': plantName,
       'lokasi': plantLocation,
       'nama_penyakit': diseaseName,
       'confidence_score': confidence,
-      'tanggal_pemeriksaan': scannedAt.toIso8601String(),
+      'tanggal_pemeriksaan': scannedAt.toUtc().toIso8601String(),
       'catatan': notes,
       'foto_daun': localImagePath,
       'cloud_image_url': cloudImageUrl,
     };
   }
 
+  factory ScanRecordModel.fromApiJson(
+    Map<String, dynamic> json, {
+    String localImagePath = '',
+  }) {
+    final scannedRaw = json['tanggal_pemeriksaan'] as String?;
+    final parsedScannedAt = scannedRaw != null
+        ? (DateTime.tryParse(
+                scannedRaw.contains('T')
+                    ? scannedRaw
+                    : '${scannedRaw.replaceFirst(' ', 'T')}Z',
+              )?.toUtc() ??
+              DateTime.now().toUtc())
+        : DateTime.now().toUtc();
+
+    return ScanRecordModel(
+      id: (json['id_riwayat'] ?? json['id'] ?? '') as String,
+      userId: (json['id_pengguna'] ?? json['user_id'] ?? '') as String,
+      plantId: json['id_tanaman'] as String?,
+      plantName: json['nama_tanaman'] as String?,
+      plantLocation: json['lokasi'] as String?,
+      diseaseName:
+          (json['disease_label'] ?? json['nama_penyakit'] ?? '') as String,
+      confidence: (json['confidence_score'] as num? ?? 0).toDouble(),
+      localImagePath: localImagePath,
+      cloudImageUrl: json['cloud_image_url'] as String?,
+      notes: json['catatan'] as String?,
+      scannedAt: parsedScannedAt,
+      isSynced: (json['status_sinkronisasi'] as String?) == 'synced',
+    );
+  }
+
   ScanRecordModel copyWith({
+    String? localImagePath,
     String? cloudImageUrl,
     String? notes,
     bool? isSynced,
@@ -111,7 +143,7 @@ class ScanRecordModel {
       plantLocation: plantLocation ?? this.plantLocation,
       diseaseName: diseaseName,
       confidence: confidence,
-      localImagePath: localImagePath,
+      localImagePath: localImagePath ?? this.localImagePath,
       cloudImageUrl: cloudImageUrl ?? this.cloudImageUrl,
       notes: notes ?? this.notes,
       scannedAt: scannedAt,

@@ -1,3 +1,9 @@
 .env
 public/uploads/scans/*
 !public/uploads/scans/.gitkeep
+storage/uploads/scans/*
+!storage/uploads/scans/.gitkeep
+storage/logs/*
+!storage/logs/.gitkeep
+storage/backups/*
+!storage/backups/.gitkeep

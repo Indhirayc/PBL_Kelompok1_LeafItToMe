@@ -1,12 +1,18 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/database_providers.dart';
+import '../../../../core/sync/sync_providers.dart';
+import '../../../../core/utils/disease_label_mapper.dart';
 import '../../../../data/models/scan_record_model.dart';
 import '../models/plant.dart';
 
 class PlantNotifier extends AsyncNotifier<List<Plant>> {
   @override
   Future<List<Plant>> build() async {
+    ref.watch(syncRevisionProvider);
     final userId = ref.watch(currentUserIdProvider);
     final repository = ref.watch(plantRepositoryProvider);
     await repository.claimLegacyPlants(userId);
@@ -21,6 +27,7 @@ class PlantNotifier extends AsyncNotifier<List<Plant>> {
         : plant.copyWith(userId: userId);
     await ref.read(plantRepositoryProvider).create(ownedPlant);
     state = AsyncData([...current, ownedPlant]);
+    _triggerPlantSyncIfNeeded(ownedPlant);
   }
 
   Future<String> nextPlantId() {
@@ -57,6 +64,26 @@ class PlantNotifier extends AsyncNotifier<List<Plant>> {
       for (final plant in current)
         if (plant.id == ownedPlant.id) ownedPlant else plant,
     ]);
+    _triggerPlantSyncIfNeeded(ownedPlant);
+  }
+
+  void _triggerPlantSyncIfNeeded(Plant plant) {
+    final imagePath = plant.imagePath?.trim() ?? '';
+    if (imagePath.isEmpty ||
+        imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://')) {
+      return;
+    }
+    if (!File(imagePath).existsSync()) return;
+    final syncManager = ref.read(syncManagerProvider);
+    if (!syncManager.usesPhpSync) return;
+    unawaited(
+      syncManager.syncPendingRecords(plant.userId).then((res) {
+        if (res.photoUploadedCount > 0 || res.syncedIds.isNotEmpty) {
+          ref.read(syncRevisionProvider.notifier).bump();
+        }
+      }).catchError((_) {}),
+    );
   }
 
   Future<void> refreshPlants() async {
@@ -95,3 +122,89 @@ final plantScanHistoryProvider =
           .read(scanRepositoryProvider)
           .getScansByPlantId(plantId, userId);
     });
+
+class PlantActivityStats {
+  const PlantActivityStats({
+    required this.totalPlants,
+    required this.healthyCount,
+    required this.attentionCount,
+  });
+
+  final int totalPlants;
+  final int healthyCount;
+  final int attentionCount;
+
+  static const empty = PlantActivityStats(
+    totalPlants: 0,
+    healthyCount: 0,
+    attentionCount: 0,
+  );
+}
+
+/// Sumber tunggal statistik aktivitas tanaman untuk Dashboard, Tanamanku, dan Profil.
+/// - Total Tanaman: jumlah entitas tanaman unik milik user.
+/// - Kondisi Sehat: jumlah tanaman dengan hasil pemeriksaan terbaru berstatus sehat.
+/// - Perlu Perhatian: jumlah tanaman dengan hasil pemeriksaan terbaru perlu perhatian.
+/// - Tanaman tanpa hasil pemeriksaan tetap dihitung di Total Tanaman, tetapi tidak
+///   dimasukkan ke Kondisi Sehat maupun Perlu Perhatian.
+final plantActivityStatsProvider = FutureProvider<PlantActivityStats>((
+  ref,
+) async {
+  final userId = ref.watch(currentUserIdProvider);
+  final plants = await ref.watch(plantProvider.future);
+
+  var dbAvailable = true;
+  List<ScanRecordModel> activeScans = const [];
+  try {
+    activeScans = await ref
+        .read(databaseProvider)
+        .getActiveScansForStats(userId);
+  } catch (_) {
+    dbAvailable = false;
+  }
+
+  final latestScanByPlant = <String, ScanRecordModel>{};
+  for (final scan in activeScans) {
+    final plantId = scan.plantId;
+    if (plantId != null &&
+        plantId.isNotEmpty &&
+        !latestScanByPlant.containsKey(plantId)) {
+      latestScanByPlant[plantId] = scan;
+    }
+  }
+
+  var healthyCount = 0;
+  var attentionCount = 0;
+  for (final plant in plants) {
+    final latestScan = latestScanByPlant[plant.id];
+    if (latestScan != null) {
+      if (DiseaseLabelMapper.isHealthy(latestScan.diseaseName)) {
+        healthyCount++;
+      } else {
+        attentionCount++;
+      }
+      continue;
+    }
+
+    if (!dbAvailable) {
+      final hasInspection =
+          plant.lastInspectionDate.trim().isNotEmpty &&
+          !plant.lastInspectionDate.toLowerCase().contains(
+            'belum ada pemeriksaan',
+          );
+      if (hasInspection) {
+        if (DiseaseLabelMapper.isHealthy(plant.status)) {
+          healthyCount++;
+        } else {
+          attentionCount++;
+        }
+      }
+    }
+  }
+
+  return PlantActivityStats(
+    totalPlants: plants.length,
+    healthyCount: healthyCount,
+    attentionCount: attentionCount,
+  );
+});

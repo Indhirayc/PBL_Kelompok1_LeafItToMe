@@ -1,10 +1,16 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:mobile_app/core/providers/auth_providers.dart';
 import 'package:mobile_app/data/repositories/user_repository.dart';
 
+import '../../../../core/utils/auth_error_mapper.dart';
+import '../../../../core/utils/password_validator.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_text_field.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -69,17 +75,7 @@ class _RegisterPageState extends State<RegisterPage> {
     return null;
   }
 
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Kata sandi wajib diisi';
-    }
-
-    if (value.length < 8) {
-      return 'Kata sandi minimal 8 karakter';
-    }
-
-    return null;
-  }
+  String? _validatePassword(String? value) => validateAuthPassword(value);
 
   String? _validateConfirmPassword(String? value) {
     if (value == null || value.isEmpty) {
@@ -93,6 +89,17 @@ class _RegisterPageState extends State<RegisterPage> {
     return null;
   }
 
+  UserRepository _resolveUserRepository() {
+    try {
+      return ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(userRepositoryProvider);
+    } catch (_) {
+      return UserRepository();
+    }
+  }
+
   Future<void> _register() async {
     FocusScope.of(context).unfocus();
     // 1. Validasi form
@@ -102,11 +109,9 @@ class _RegisterPageState extends State<RegisterPage> {
     }
     // 2. Cek persetujuan syarat & ketentuan
     if (!_agreeToTerms) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Setujui Syarat & Ketentuan dan Kebijakan Privasi'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.showWarning(
+        context,
+        'Setujui Syarat & Ketentuan dan Kebijakan Privasi terlebih dahulu.',
       );
       return;
     }
@@ -114,43 +119,37 @@ class _RegisterPageState extends State<RegisterPage> {
       _isLoading = true;
     });
     try {
-      // 3. Panggil Firebase Auth & Firestore
-      await UserRepository().register(
+      final userRepository = _resolveUserRepository();
+      // 3. Daftarkan akun tanpa mengaktifkan sesi agar tidak memicu redirect ke Dashboard.
+      await userRepository.register(
         _emailController.text.trim(),
         _passwordController.text,
         _nameController.text.trim(),
+        persistSession: false,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pendaftaran berhasil! Silakan masuk.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.showSuccess(
+        context,
+        'Pendaftaran berhasil! Silakan masuk dengan akun baru Anda.',
       );
       context.goNamed('login');
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      AppFeedback.showError(
+        context,
+        AuthErrorMapper.message(e, action: AuthAction.register),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Pendaftaran gagal: ${e.toString()}'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.red,
-        ),
+      AppFeedback.showError(
+        context,
+        AuthErrorMapper.message(e, action: AuthAction.register),
       );
     } finally {
       if (mounted) {
         setState(() {
           _isLoading = false;
         });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Pendaftaran berhasil'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-
-        context.goNamed('login');
       }
     }
   }
@@ -161,8 +160,11 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFBFCF9),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: SafeArea(
         child: AppContentLayout(
           maxWidth: 480,
@@ -170,6 +172,7 @@ class _RegisterPageState extends State<RegisterPage> {
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 30),
             child: Form(
               key: _formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 children: [
                   _buildTopBar(),
@@ -178,22 +181,22 @@ class _RegisterPageState extends State<RegisterPage> {
                   _buildLogo(),
                   const SizedBox(height: 14),
 
-                  const Text(
+                  Text(
                     'Buat akun baru',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Color(0xFF124B35),
+                      color: colorScheme.onSurface,
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 5),
 
-                  const Text(
+                  Text(
                     'Simpan riwayat dan pantau tanamanmu.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Color(0xFF718478),
+                      color: colorScheme.onSurfaceVariant,
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
                     ),

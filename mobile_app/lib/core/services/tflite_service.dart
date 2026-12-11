@@ -80,6 +80,7 @@ class TfliteService {
   List<String> _labels = [];
   List<String> _validatorLabels = [];
   bool _isInitialized = false;
+  Future<void>? _initFuture;
 
   /// Model memiliki preprocess_input di dalam arsitekturnya.
   /// Karena itu input diberikan sebagai RGB float32 0–255.
@@ -91,7 +92,21 @@ class TfliteService {
   List<String> get labels => List.unmodifiable(_labels);
   List<String> get validatorLabels => List.unmodifiable(_validatorLabels);
 
-  Future<void> initModel() async {
+  Future<void> initModel() {
+    if (_isInitialized && _interpreter != null) return Future.value();
+    final existing = _initFuture;
+    if (existing != null) return existing;
+
+    final future = _performInitModel();
+    _initFuture = future;
+    return future.whenComplete(() {
+      if (identical(_initFuture, future)) {
+        _initFuture = null;
+      }
+    });
+  }
+
+  Future<void> _performInitModel() async {
     if (_isInitialized && _interpreter != null) return;
 
     Interpreter? loadedInterpreter;
@@ -242,15 +257,22 @@ class TfliteService {
       await initModel();
     }
 
-    final decodedImage = img.decodeImage(imageBytes);
-
-    if (decodedImage == null) {
-      throw Exception(
-        'Gagal membaca gambar. Gunakan format gambar yang valid.',
+    final img.Image orientedImage;
+    try {
+      final decodedImage = img.decodeImage(imageBytes);
+      if (decodedImage == null) {
+        throw const InvalidPlantImageException(
+          'Gagal membaca gambar. Gunakan format gambar JPG/PNG yang valid.',
+        );
+      }
+      orientedImage = img.bakeOrientation(decodedImage);
+    } on InvalidPlantImageException {
+      rethrow;
+    } catch (_) {
+      throw const InvalidPlantImageException(
+        'Gagal memproses gambar. Pastikan file gambar tidak rusak atau korup.',
       );
     }
-
-    final orientedImage = img.bakeOrientation(decodedImage);
 
     double leafScore = 1.0;
 

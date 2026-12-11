@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../../core/providers/auth_providers.dart';
+import '../../../../core/utils/auth_error_mapper.dart';
+import '../../../../core/utils/password_validator.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../data/repositories/user_repository.dart';
 import '../widgets/auth_header.dart';
 
 class LoginPage extends StatefulWidget {
@@ -48,16 +54,17 @@ class _LoginPageState extends State<LoginPage> {
     return null;
   }
 
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Kata sandi wajib diisi';
-    }
+  String? _validatePassword(String? value) => validateAuthPassword(value);
 
-    if (value.length < 6) {
-      return 'Kata sandi minimal 6 karakter';
+  UserRepository _resolveUserRepository() {
+    try {
+      return ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(userRepositoryProvider);
+    } catch (_) {
+      return UserRepository();
     }
-
-    return null;
   }
 
   Future<void> _login() async {
@@ -71,69 +78,28 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      // 2. Hubungkan ke Firebase Auth untuk verifikasi email & password
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
+      // 2. Autentikasi melalui UserRepository (PHP API atau Firebase sesuai konfigurasi)
+      await _resolveUserRepository().login(
+        _emailController.text.trim(),
+        _passwordController.text,
       );
 
       if (!mounted) return;
 
-      // 3. Hanya pindah ke halaman home jika user terautentikasi
-      if (credential.user != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Berhasil masuk!'),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        context.goNamed('home');
-      }
+      // 3. Pindah ke halaman home setelah user terautentikasi
+      AppFeedback.showSuccess(context, 'Berhasil masuk ke akun Anda.');
+      context.goNamed('home');
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-
-      // 4. Tangani pesan error spesifik dari Firebase
-      String errorMessage = 'Gagal masuk. Silakan coba lagi.';
-
-      switch (e.code) {
-        case 'user-not-found':
-          errorMessage = 'Akun dengan email ini tidak ditemukan.';
-          break;
-        case 'wrong-password':
-        case 'invalid-credential':
-          errorMessage = 'Kata sandi salah. Silakan periksa kembali.';
-          break;
-        case 'invalid-email':
-          errorMessage = 'Format email tidak valid.';
-          break;
-        case 'user-disabled':
-          errorMessage = 'Akun ini telah dinonaktifkan.';
-          break;
-        case 'too-many-requests':
-          errorMessage = 'Terlalu banyak percobaan gagal. Coba lagi nanti.';
-          break;
-        case 'network-request-failed':
-          errorMessage = 'Tidak ada koneksi internet.';
-          break;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(errorMessage),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.showError(
+        context,
+        AuthErrorMapper.message(e, action: AuthAction.login),
       );
     } catch (e) {
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Terjadi kesalahan: ${e.toString()}'),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.showError(
+        context,
+        AuthErrorMapper.message(e, action: AuthAction.login),
       );
     } finally {
       if (mounted) {
@@ -155,7 +121,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFBFCF9),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: AppContentLayout(
           maxWidth: 480,

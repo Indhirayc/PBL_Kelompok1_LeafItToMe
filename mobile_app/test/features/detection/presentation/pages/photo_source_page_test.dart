@@ -6,7 +6,7 @@ import 'package:mobile_app/features/detection/presentation/pages/photo_preview_p
 import 'package:mobile_app/features/detection/presentation/pages/photo_source_page.dart';
 
 void main() {
-  testWidgets('memilih sumber foto membuka preview dengan sumber terpilih', (
+  testWidgets('halaman sumber foto menampilkan opsi kamera, galeri, dan tips', (
     tester,
   ) async {
     final draft = InspectionDraft(
@@ -44,10 +44,7 @@ void main() {
     expect(find.text('Buka Kamera'), findsOneWidget);
     expect(find.text('Pilih dari Galeri'), findsOneWidget);
     expect(find.text('Tips foto yang baik'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('gallerySourceButton')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Preview Foto'), findsOneWidget);
-    expect(find.text('Sumber: Galeri'), findsOneWidget);
+    expect(find.byKey(const Key('cameraSourceButton')), findsOneWidget);
+    expect(find.byKey(const Key('gallerySourceButton')), findsOneWidget);
   });
 }

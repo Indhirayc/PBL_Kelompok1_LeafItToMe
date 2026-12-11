@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_detail_app_bar.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../../data/guide_data.dart';
 import '../widgets/guide_illustrations.dart';
@@ -11,13 +12,6 @@ class DiseaseDetailPage extends StatelessWidget {
   final DiseaseModel disease;
 
   const DiseaseDetailPage({super.key, required this.disease});
-
-  static const Color primaryGreen = Color(0xFF2F7D4A);
-  static const Color darkGreen = Color(0xFF183E2D);
-  static const Color backgroundColor = Color(0xFFF8FAF5);
-  static const Color secondaryText = Color(0xFF75857B);
-  static const Color borderColor = Color(0xFFE3EAE4);
-  static const Color accentGreen = Color(0xFFE8F5E9);
 
   Future<void> _openMarketplace(BuildContext context) async {
     final encodedKeyword = Uri.encodeComponent(disease.searchKeyword);
@@ -41,50 +35,26 @@ class DiseaseDetailPage extends StatelessWidget {
   }
 
   void _showMarketplaceError(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Tautan marketplace untuk ${disease.name} tidak dapat dibuka.',
-        ),
-        backgroundColor: primaryGreen,
-      ),
+    AppFeedback.showWarning(
+      context,
+      'Tautan marketplace untuk ${disease.name} tidak dapat dibuka.',
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final badgeBg = isDark
+        ? colorScheme.primary.withValues(alpha: 0.2)
+        : const Color(0xFFE8F5E9);
+
     return Scaffold(
-      backgroundColor: backgroundColor,
-      appBar: AppBar(
-        toolbarHeight: 56,
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          tooltip: 'Kembali',
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
-            size: 20,
-          ),
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.goNamed('guides');
-            }
-          },
-        ),
-        title: const Text(
-          'Detail Penyakit',
-          style: TextStyle(
-            color: Color(0xFF1F3826),
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: false,
-        titleSpacing: 0,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: const AppDetailAppBar(
+        title: 'Detail Penyakit',
+        fallbackRoute: 'guides',
       ),
       body: AppContentLayout(
         maxWidth: 900,
@@ -112,10 +82,10 @@ class DiseaseDetailPage extends StatelessWidget {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.95),
+                          color: colorScheme.surface.withValues(alpha: 0.92),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: disease.severityColor.withValues(alpha: 0.3),
+                            color: disease.severityColor.withValues(alpha: 0.35),
                           ),
                         ),
                         child: Row(
@@ -147,10 +117,10 @@ class DiseaseDetailPage extends StatelessWidget {
                 // Title: Nama Penyakit
                 Text(
                   disease.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: darkGreen,
+                    color: colorScheme.onSurface,
                     letterSpacing: -0.3,
                   ),
                 ),
@@ -159,10 +129,10 @@ class DiseaseDetailPage extends StatelessWidget {
                 // Latin Name & Category
                 Text(
                   disease.latinName,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: secondaryText,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -172,35 +142,35 @@ class DiseaseDetailPage extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colorScheme.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: borderColor),
+                    border: Border.all(color: colorScheme.outlineVariant),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        children: const [
+                        children: [
                           Icon(
                             Icons.biotech_outlined,
-                            color: Color(0xFFD32F2F),
+                            color: colorScheme.error,
                             size: 18,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'Gejala yang Terlihat',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: darkGreen,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
-                      const Divider(height: 1, color: borderColor),
+                      Divider(height: 1, color: colorScheme.outlineVariant),
                       const SizedBox(height: 10),
                       ...disease.symptoms.map(
                         (symptom) => Padding(
@@ -212,8 +182,8 @@ class DiseaseDetailPage extends StatelessWidget {
                                 margin: const EdgeInsets.only(top: 6),
                                 width: 5,
                                 height: 5,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFD32F2F),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.error,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -221,9 +191,9 @@ class DiseaseDetailPage extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   symptom,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: darkGreen,
+                                    color: colorScheme.onSurface,
                                     height: 1.4,
                                   ),
                                 ),
@@ -242,35 +212,35 @@ class DiseaseDetailPage extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colorScheme.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: borderColor),
+                    border: Border.all(color: colorScheme.outlineVariant),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        children: const [
+                        children: [
                           Icon(
                             Icons.shield_outlined,
-                            color: primaryGreen,
+                            color: colorScheme.primary,
                             size: 18,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'Penanganan & Pencegahan',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: darkGreen,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
-                      const Divider(height: 1, color: borderColor),
+                      Divider(height: 1, color: colorScheme.outlineVariant),
                       const SizedBox(height: 10),
                       ...disease.preventions.asMap().entries.map((entry) {
                         final idx = entry.key + 1;
@@ -284,14 +254,14 @@ class DiseaseDetailPage extends StatelessWidget {
                                 width: 20,
                                 height: 20,
                                 decoration: BoxDecoration(
-                                  color: accentGreen,
+                                  color: badgeBg,
                                   shape: BoxShape.circle,
                                 ),
                                 child: Center(
                                   child: Text(
                                     '$idx',
-                                    style: const TextStyle(
-                                      color: primaryGreen,
+                                    style: TextStyle(
+                                      color: colorScheme.primary,
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -302,9 +272,9 @@ class DiseaseDetailPage extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   text,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: darkGreen,
+                                    color: colorScheme.onSurface,
                                     height: 1.4,
                                   ),
                                 ),
