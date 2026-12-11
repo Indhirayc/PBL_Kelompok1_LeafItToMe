@@ -1,0 +1,56 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: leafittome_mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: leafittome
+      MYSQL_ROOT_PASSWORD: rootpassword
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # Skema + seed otomatis dibuat saat container pertama kali jalan.
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    container_name: leafittome_api
+    restart: always
+    ports:
+      - "8081:80"
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: leafittome
+      DB_USER: root
+      DB_PASS: rootpassword
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_UPLOAD_PRESET: ${CLOUDINARY_UPLOAD_PRESET:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-leafittome/scans}
+    volumes:
+      - ./public/uploads/scans:/var/www/html/public/uploads/scans
+    depends_on:
+      db:
+        condition: service_healthy
+
+  phpmyadmin:
+    image: phpmyadmin
+    container_name: leafittome_pma
+    restart: always
+    ports:
+      - "8083:80"
+    environment:
+      PMA_HOST: db
+    depends_on:
+      - db
+
+volumes:
+  mysql_data:

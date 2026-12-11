@@ -2,6 +2,20 @@
 
 declare(strict_types=1);
 
+/**
+ * Koneksi MySQL tunggal untuk seluruh API LeafItToMe.
+ *
+ * Nilai default cocok untuk XAMPP lokal. Saat dijalankan lewat Docker Compose,
+ * environment variable di docker-compose.yml akan menimpa nilai default
+ * (DB_HOST=db, DB_PASS=rootpassword).
+ */
+function env_value(string $key, string $default): string
+{
+    $value = getenv($key);
+
+    return $value === false ? $default : $value;
+}
+
 function db(): PDO
 {
     static $pdo = null;
@@ -10,15 +24,11 @@ function db(): PDO
         return $pdo;
     }
 
-    $host = getenv('DB_HOST') ?: '127.0.0.1';
-    $port = getenv('DB_PORT') ?: '3306';
-    $name = getenv('DB_NAME') ?: 'leafittome';
-    $user = getenv('DB_USER') ?: 'root';
-    $pass = getenv('DB_PASS');
-
-    if ($pass === false) {
-        $pass = '';
-    }
+    $host = env_value('DB_HOST', '127.0.0.1');
+    $port = env_value('DB_PORT', '3306');
+    $name = env_value('DB_NAME', 'leafittome');
+    $user = env_value('DB_USER', 'root');
+    $pass = env_value('DB_PASS', '');
 
     $dsn = sprintf(
         'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',

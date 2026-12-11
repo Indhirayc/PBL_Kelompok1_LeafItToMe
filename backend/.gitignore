@@ -1,3 +1,4 @@
 .env
+*.log
 public/uploads/scans/*
 !public/uploads/scans/.gitkeep
