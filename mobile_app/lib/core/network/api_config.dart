@@ -16,7 +16,18 @@ final class ApiConfig {
 
   bool get isConfigured => baseUrl.trim().isNotEmpty;
 
-  bool get requiresHttps => requireHttpsOverride ?? kReleaseMode;
+  bool get requiresHttps {
+    if (requireHttpsOverride != null) return requireHttpsOverride!;
+
+    // Default aman: build release wajib HTTPS. Untuk pengujian lokal terhadap
+    // backend Docker via HTTP, build dengan:
+    //   --dart-define=API_ALLOW_HTTP=true
+    const allowHttp = bool.fromEnvironment(
+      'API_ALLOW_HTTP',
+      defaultValue: false,
+    );
+    return kReleaseMode && !allowHttp;
+  }
 
   bool get isAllowedForCurrentBuild {
     if (!isConfigured) return false;

@@ -37,6 +37,7 @@ services:
       CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-leafittome/scans}
     volumes:
       - ./public/uploads/scans:/var/www/html/public/uploads/scans
+      - ./storage/uploads/scans:/var/www/html/storage/uploads/scans
     depends_on:
       db:
         condition: service_healthy
