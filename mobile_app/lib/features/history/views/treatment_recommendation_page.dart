@@ -3,26 +3,19 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/widgets/app_content_layout.dart';
+import '../../../core/widgets/app_detail_app_bar.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../../../core/utils/disease_label_mapper.dart';
 import '../../guide/data/guide_data.dart';
 import '../data/history_data.dart';
-import '../widgets/history_page_header.dart';
 import '../widgets/scanned_leaf_image.dart';
 
 class TreatmentRecommendationPage extends StatelessWidget {
   const TreatmentRecommendationPage({super.key, required this.record});
 
   final HistoryRecord record;
-
-  static const Color _background = Color(0xFFF8FAF5);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _secondaryText = Color(0xFF75857B);
-  static const Color _border = Color(0xFFE3EAE4);
-  static const Color _primaryGreen = Color(0xFF2F7D4A);
-  static const Color _accentGreen = Color(0xFFE8F5E9);
-  static const Color _dangerRed = Color(0xFFD32F2F);
 
   Future<void> _openMarketplace(BuildContext context, String keyword) async {
     final encodedKeyword = Uri.encodeComponent(keyword);
@@ -47,13 +40,9 @@ class TreatmentRecommendationPage extends StatelessWidget {
   }
 
   void _showMarketplaceFallback(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Tautan marketplace produk penanganan tidak dapat dibuka.',
-        ),
-        backgroundColor: _primaryGreen,
-      ),
+    AppFeedback.showWarning(
+      context,
+      'Tautan marketplace produk penanganan tidak dapat dibuka.',
     );
   }
 
@@ -76,14 +65,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
     final guideDisease = _guideDiseaseFor(record.diseaseName);
 
     if (guideDisease == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Detail penyakit belum tersedia.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+      AppFeedback.showInfo(context, 'Detail penyakit belum tersedia.');
       return;
     }
 
@@ -92,6 +74,8 @@ class TreatmentRecommendationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final bottomSafeArea = MediaQuery.viewPaddingOf(context).bottom;
     final HistoryPlant? plant = HistoryData.plantById(
       record.plantId,
@@ -102,7 +86,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
         plant ??
         HistoryPlant(
           id: record.plantId,
-          name: record.plantName ?? record.plantId,
+          name: record.plantName ?? 'Tanaman Tomat',
           location: record.plantLocation ?? '',
           userId: record.userId,
         );
@@ -117,7 +101,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
 
     final List<String> preventions = disease?.preventions ?? const [];
 
-    final String plantLabel = record.plantName ?? plant?.name ?? record.plantId;
+    final String plantLabel = record.plantName ?? plant?.name ?? 'Tanaman Tomat';
 
     final String displayName = HistoryData.displayDiseaseName(
       record.diseaseName,
@@ -132,28 +116,27 @@ class TreatmentRecommendationPage extends StatelessWidget {
         : 'Rekomendasi pencegahan untuk penyakit ini belum tersedia.';
 
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppDetailAppBar(
+        title: 'Rekomendasi Penanganan',
+        fallbackRoute: 'history',
+        fallbackExtra: selectedPlant,
+      ),
       body: AppContentLayout(
         child: SafeArea(
-          child: Column(
+          top: false,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(20, 8, 20, bottomSafeArea + 24),
             children: [
-              HistoryPageHeader(
-                title: 'Rekomendasi Penanganan',
-                subtitle: 'Langkah penanganan dan pencegahan.',
-                fallbackRoute: 'history',
-                fallbackExtra: selectedPlant,
-              ),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(20, 8, 20, bottomSafeArea + 24),
-                  children: [
                     _buildImageHeader(
+                      context,
                       plantLabel,
                       disease,
                       isHealthy,
                     ),
                     const SizedBox(height: 16),
                     _buildContextCard(
+                      context,
                       plantLabel,
                       displayName,
                       disease,
@@ -162,8 +145,8 @@ class TreatmentRecommendationPage extends StatelessWidget {
                     const SizedBox(height: 22),
                     Text(
                       isHealthy ? 'Perawatan Harian' : 'Penanganan Awal',
-                      style: const TextStyle(
-                        color: _darkGreen,
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
@@ -171,14 +154,15 @@ class TreatmentRecommendationPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     _buildNumberedCard(
+                      context,
                       treatments,
                       emptyMessage: treatmentEmptyMessage,
                     ),
                     const SizedBox(height: 22),
                     Text(
                       isHealthy ? 'Pencegahan Rutin' : 'Pencegahan',
-                      style: const TextStyle(
-                        color: _darkGreen,
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
@@ -186,6 +170,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     _buildBulletCard(
+                      context,
                       preventions,
                       emptyMessage: preventionEmptyMessage,
                     ),
@@ -203,47 +188,119 @@ class TreatmentRecommendationPage extends StatelessWidget {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    if (isHealthy)
-                      AppButton(
-                        key: const Key('dailyCareButton'),
-                        icon: Icons.eco_rounded,
-                        label: 'Lihat Perawatan Harian ›',
-                        variant: AppButtonVariant.secondary,
-                        onPressed: () =>
-                            context.pushNamed('guide-detail', extra: 2),
-                      )
-                    else
-                      AppButton(
-                        key: const Key('diseaseDetailButton'),
-                        icon: Icons.arrow_forward_rounded,
-                        label: 'Lihat Detail Penyakit',
-                        variant: AppButtonVariant.secondary,
-                        onPressed: () => _openDiseaseDetails(context),
-                      ),
-                    const SizedBox(height: 12),
-                    AppButton(
-                      key: const Key('finishAndViewHistoryButton'),
-                      icon: Icons.history_rounded,
-                      label: 'Selesai & Lihat Riwayat',
-                      onPressed: () =>
-                          context.pushNamed('history', extra: selectedPlant),
+                    const SizedBox(height: 24),
+                    _buildNextStepsSection(
+                      context,
+                      isHealthy: isHealthy,
+                      selectedPlant: selectedPlant,
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
+          );
+        }
+
+  Widget _buildNextStepsSection(
+    BuildContext context, {
+    required bool isHealthy,
+    required HistoryPlant selectedPlant,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    final Widget secondaryButton = isHealthy
+        ? OutlinedButton.icon(
+            key: const Key('dailyCareButton'),
+            onPressed: () => context.pushNamed('guide-detail', extra: 2),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colorScheme.primary,
+              side: BorderSide(color: colorScheme.outlineVariant),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.eco_rounded, size: 17),
+            label: const Text(
+              'Lihat Perawatan Harian ›',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+          )
+        : OutlinedButton.icon(
+            key: const Key('diseaseDetailButton'),
+            onPressed: () => _openDiseaseDetails(context),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colorScheme.onSurfaceVariant,
+              side: BorderSide(color: colorScheme.outlineVariant),
+              minimumSize: const Size(0, 44),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.menu_book_outlined, size: 17),
+            label: const Text(
+              'Lihat Detail Penyakit',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+          );
+
+    final Widget primaryButton = AppButton(
+      key: const Key('finishAndViewHistoryButton'),
+      icon: Icons.history_rounded,
+      label: 'Selesai & Lihat Riwayat',
+      height: 48,
+      onPressed: () => context.pushNamed('history', extra: selectedPlant),
+    );
+
+    return Column(
+      key: const Key('treatmentNextStepsSection'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Langkah Selanjutnya',
+          style: TextStyle(
+            color: colorScheme.onSurface,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
           ),
         ),
-      ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 520) {
+              return Row(
+                children: [
+                  Expanded(child: SizedBox(height: 48, child: secondaryButton)),
+                  const SizedBox(width: 12),
+                  Expanded(child: primaryButton),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                primaryButton,
+                const SizedBox(height: 10),
+                SizedBox(height: 44, child: secondaryButton),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 
   Widget _buildImageHeader(
+    BuildContext context,
     String plantLabel,
     HistoryDisease? disease,
     bool isHealthy,
   ) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final imageAsset = disease?.imageAssetPath ??
         (isHealthy ? 'assets/images/tomato_plant.png' : null);
 
@@ -251,7 +308,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
       height: 220,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: _accentGreen,
+        color: isDark ? theme.colorScheme.surface : const Color(0xFFE8F5E9),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
@@ -267,6 +324,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
           children: [
             Positioned.fill(
               child: ScannedLeafImage(
+                scanId: record.id,
                 cloudImageUrl: record.cloudImageUrl,
                 localPath: record.photoAssetPath,
                 width: double.infinity,
@@ -358,21 +416,30 @@ class TreatmentRecommendationPage extends StatelessWidget {
   }
 
   Widget _buildContextCard(
+    BuildContext context,
     String plantLabel,
     String displayName,
     HistoryDisease? disease,
     bool isHealthy,
   ) {
-    final statusColor = isHealthy ? _primaryGreen : _dangerRed;
-    final statusBg =
-        isHealthy ? const Color(0xFFE8F5E9) : const Color(0xFFFFEBEE);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final statusColor = isHealthy ? colorScheme.primary : colorScheme.error;
+    final statusBg = isHealthy
+        ? (isDark
+              ? colorScheme.primary.withValues(alpha: 0.18)
+              : const Color(0xFFE8F5E9))
+        : (isDark
+              ? colorScheme.error.withValues(alpha: 0.18)
+              : const Color(0xFFFFEBEE));
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -408,8 +475,8 @@ class TreatmentRecommendationPage extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             displayName,
-            style: const TextStyle(
-              color: _darkGreen,
+            style: TextStyle(
+              color: colorScheme.onSurface,
               fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
@@ -418,8 +485,8 @@ class TreatmentRecommendationPage extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               disease.latinName,
-              style: const TextStyle(
-                color: _secondaryText,
+              style: TextStyle(
+                color: colorScheme.onSurfaceVariant,
                 fontSize: 12,
                 fontStyle: FontStyle.italic,
               ),
@@ -428,7 +495,7 @@ class TreatmentRecommendationPage extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '$plantLabel  •  ${formatHistoryDate(record.date)}',
-            style: const TextStyle(color: _secondaryText, fontSize: 12),
+            style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
           ),
         ],
       ),
@@ -436,17 +503,19 @@ class TreatmentRecommendationPage extends StatelessWidget {
   }
 
   Widget _buildNumberedCard(
+    BuildContext context,
     List<String> items, {
     required String emptyMessage,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     if (items.isEmpty) {
-      return _buildEmptyCard(emptyMessage);
+      return _buildEmptyCard(context, emptyMessage);
     }
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Column(
         children: [
           for (int i = 0; i < items.length; i++) ...[
@@ -457,14 +526,14 @@ class TreatmentRecommendationPage extends StatelessWidget {
                   width: 26,
                   height: 26,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: _primaryGreen,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
                     shape: BoxShape.circle,
                   ),
                   child: Text(
                     '${i + 1}',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: colorScheme.onPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                     ),
@@ -476,8 +545,8 @@ class TreatmentRecommendationPage extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
                       items[i],
-                      style: const TextStyle(
-                        color: _darkGreen,
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
                         fontSize: 14,
                         height: 1.4,
                       ),
@@ -493,34 +562,43 @@ class TreatmentRecommendationPage extends StatelessWidget {
     );
   }
 
-  Widget _buildBulletCard(List<String> items, {required String emptyMessage}) {
+  Widget _buildBulletCard(
+    BuildContext context,
+    List<String> items, {
+    required String emptyMessage,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
     if (items.isEmpty) {
-      return _buildEmptyCard(emptyMessage);
+      return _buildEmptyCard(context, emptyMessage);
     }
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Column(
         children: [
           for (int i = 0; i < items.length; i++) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 14,
                   child: Padding(
-                    padding: EdgeInsets.only(top: 7),
-                    child: Icon(Icons.circle, size: 5, color: _primaryGreen),
+                    padding: const EdgeInsets.only(top: 7),
+                    child: Icon(
+                      Icons.circle,
+                      size: 5,
+                      color: colorScheme.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     items[i],
-                    style: const TextStyle(
-                      color: _darkGreen,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
                       fontSize: 14,
                       height: 1.4,
                     ),
@@ -535,23 +613,25 @@ class TreatmentRecommendationPage extends StatelessWidget {
     );
   }
 
-  Widget _buildEmptyCard(String message) {
+  Widget _buildEmptyCard(BuildContext context, String message) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Text(
         message,
-        style: const TextStyle(color: _secondaryText, fontSize: 13),
+        style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
       ),
     );
   }
 
-  BoxDecoration _cardDecoration() {
+  BoxDecoration _cardDecoration(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return BoxDecoration(
-      color: Colors.white,
+      color: colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: _border),
+      border: Border.all(color: colorScheme.outlineVariant),
     );
   }
 }

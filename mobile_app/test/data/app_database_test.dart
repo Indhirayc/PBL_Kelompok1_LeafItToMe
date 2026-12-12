@@ -422,15 +422,27 @@ void main() {
         ))?.lastInspectionDate,
         '23 Okt 2026',
       );
-      expect(await appDatabase.syncQueueDao.getPending(), hasLength(1));
+      expect(
+        (await appDatabase.syncQueueDao.getPending())
+            .where((row) => row['entity_type'] == 'scan'),
+        hasLength(1),
+      );
       expect(await appDatabase.getUnsyncedScans('user-2'), hasLength(1));
 
       expect(await appDatabase.markAsSynced('missing-scan', null), 0);
-      expect(await appDatabase.syncQueueDao.getPending(), hasLength(1));
+      expect(
+        (await appDatabase.syncQueueDao.getPending())
+            .where((row) => row['entity_type'] == 'scan'),
+        hasLength(1),
+      );
 
       await appDatabase.markAsSynced(scan.id, 'https://example.com/scan.jpg');
       expect(await appDatabase.getUnsyncedScans('user-2'), isEmpty);
-      expect(await appDatabase.syncQueueDao.getPending(), isEmpty);
+      expect(
+        (await appDatabase.syncQueueDao.getPending())
+            .where((row) => row['entity_type'] == 'scan'),
+        isEmpty,
+      );
     },
   );
 

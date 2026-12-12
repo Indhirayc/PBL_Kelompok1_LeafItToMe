@@ -2,18 +2,43 @@
 
 declare(strict_types=1);
 
-/**
- * Koneksi MySQL tunggal untuk seluruh API LeafItToMe.
- *
- * Nilai default cocok untuk XAMPP lokal. Saat dijalankan lewat Docker Compose,
- * environment variable di docker-compose.yml akan menimpa nilai default
- * (DB_HOST=db, DB_PASS=rootpassword).
- */
-function env_value(string $key, string $default): string
+function load_env_file(string $path): void
+{
+    if (!is_file($path) || !is_readable($path)) {
+        return;
+    }
+
+    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) {
+        return;
+    }
+
+    foreach ($lines as $line) {
+        $trimmed = trim($line);
+        if ($trimmed === '' || str_starts_with($trimmed, '#')) {
+            continue;
+        }
+        $parts = explode('=', $trimmed, 2);
+        if (count($parts) !== 2) {
+            continue;
+        }
+        $key = trim($parts[0]);
+        $value = trim($parts[1]);
+        $value = trim($value, "\"'");
+        if ($key !== '' && getenv($key) === false) {
+            putenv("$key=$value");
+            $_ENV[$key] = $value;
+        }
+    }
+}
+
+function env_value(string $key, string $default = ''): string
 {
     $value = getenv($key);
-
-    return $value === false ? $default : $value;
+    if ($value === false) {
+        return $default;
+    }
+    return $value;
 }
 
 function db(): PDO
@@ -23,6 +48,8 @@ function db(): PDO
     if ($pdo instanceof PDO) {
         return $pdo;
     }
+
+    load_env_file(__DIR__ . '/../.env');
 
     $host = env_value('DB_HOST', '127.0.0.1');
     $port = env_value('DB_PORT', '3306');

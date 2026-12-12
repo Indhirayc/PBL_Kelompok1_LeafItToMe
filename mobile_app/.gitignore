@@ -53,3 +53,10 @@ node_modules/
 firebase-debug.log
 serviceAccountKey.json
 *.serviceAccountKey.json
+
+# Android Release Signing (lokal saja, jangan masuk Git)
+*.jks
+*.keystore
+android/key.properties
+android/app/*.jks
+android/app/*.keystore

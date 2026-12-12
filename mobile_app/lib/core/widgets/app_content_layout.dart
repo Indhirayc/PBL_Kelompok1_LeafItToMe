@@ -2,6 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/app_breakpoints.dart';
 
+abstract final class AppPageSpacing {
+  static const double horizontal = 20.0;
+  static const double top = 20.0;
+  static const double bottom = 32.0;
+  static const double sectionGap = 24.0;
+  static const double cardGap = 14.0;
+  static const double fieldGap = 16.0;
+  static const double profileSubpageMaxWidth = 600.0;
+
+  static const EdgeInsets pagePadding = EdgeInsets.fromLTRB(
+    horizontal,
+    top,
+    horizontal,
+    bottom,
+  );
+}
+
 class AppContentLayout extends StatelessWidget {
   const AppContentLayout({
     super.key,

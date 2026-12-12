@@ -5,9 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/app_breakpoints.dart';
 import '../models/plant.dart';
 import '../providers/plant_provider.dart';
+import '../widgets/plant_activity_stats_row.dart';
 import '../widgets/plant_card.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+import '../../tutorial/data/tutorial_steps.dart';
+import '../../tutorial/presentation/widgets/tutorial_target.dart';
 
 class PlantListPage extends ConsumerWidget {
   const PlantListPage({super.key});
@@ -21,65 +25,9 @@ class PlantListPage extends ConsumerWidget {
     } catch (error, stackTrace) {
       debugPrint('Gagal menyiapkan ID tanaman: $error\n$stackTrace');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Form tambah tanaman belum dapat dibuka.'),
-          ),
-        );
+        AppFeedback.showError(context, 'Form tambah tanaman belum dapat dibuka.');
       }
     }
-  }
-
-  Widget _buildStatItem(
-    String count,
-    String label,
-    Color countColor, {
-    Color bgColor = Colors.white,
-    Color borderColor = const Color(0xFFE3EAE4),
-  }) {
-    return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            count,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: countColor,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF183E2D),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildPlantsContent(
@@ -87,47 +35,12 @@ class PlantListPage extends ConsumerWidget {
     WidgetRef ref,
     List<Plant> plants,
   ) {
-    final totalCount = plants.length;
-    final healthyCount = plants
-        .where((p) => p.status.toLowerCase() == 'sehat')
-        .length;
-    final attentionCount = totalCount - healthyCount;
+    final stats =
+        ref.watch(plantActivityStatsProvider).value ?? PlantActivityStats.empty;
 
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _buildStatItem(
-                '$totalCount',
-                'Total Tanaman',
-                const Color(0xFF2E7D32),
-                bgColor: const Color(0xFFF6FAF7),
-                borderColor: const Color(0xFFD8EADC),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatItem(
-                '$healthyCount',
-                'Kondisi Sehat',
-                const Color(0xFF2E7D32),
-                bgColor: const Color(0xFFF1F9F3),
-                borderColor: const Color(0xFFC7E6CD),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatItem(
-                '$attentionCount',
-                'Perlu Perhatian',
-                const Color(0xFFED6C02),
-                bgColor: const Color(0xFFFFF7ED),
-                borderColor: const Color(0xFFFFDEC0),
-              ),
-            ),
-          ],
-        ),
+        PlantActivityStatsRow(stats: stats),
         const SizedBox(height: 16),
         Expanded(child: _buildPlantList(context, ref, plants)),
       ],
@@ -164,9 +77,11 @@ class PlantListPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plantsAsync = ref.watch(plantProvider);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FBF9),
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: AppContentLayout(
         child: SafeArea(
           child: Padding(
@@ -181,7 +96,7 @@ class PlantListPage extends ConsumerWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -190,7 +105,7 @@ class PlantListPage extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Color(0xFF1F3826),
+                                color: colorScheme.onSurface,
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -200,7 +115,7 @@ class PlantListPage extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Color(0xFF75857B),
+                                color: colorScheme.onSurfaceVariant,
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w400,
                               ),
@@ -209,30 +124,37 @@ class PlantListPage extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      SizedBox(
-                        height: 36,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF2F7D4A),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            minimumSize: const Size(0, 36),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            elevation: 1,
-                            shadowColor: const Color(0xFF2F7D4A).withValues(alpha: 0.35),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
+                      TutorialTarget(
+                        id: TutorialTargetId.addPlantButton,
+                        child: SizedBox(
+                          height: 36,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: colorScheme.primary,
+                              foregroundColor: colorScheme.onPrimary,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                              minimumSize: const Size(0, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              elevation: 1,
+                              shadowColor: const Color(
+                                0xFF2F7D4A,
+                              ).withValues(alpha: 0.35),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
                             ),
-                          ),
-                          onPressed: plantsAsync.hasValue
-                              ? () => _openAddPlant(context, ref)
-                              : null,
-                          icon: const Icon(Icons.add_rounded, size: 16),
-                          label: const Text(
-                            "Tambah",
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                            onPressed: plantsAsync.hasValue
+                                ? () => _openAddPlant(context, ref)
+                                : null,
+                            icon: const Icon(Icons.add_rounded, size: 16),
+                            label: const Text(
+                              "Tambah",
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
@@ -256,6 +178,10 @@ class PlantListPage extends ConsumerWidget {
     WidgetRef ref,
     List<Plant> plants,
   ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     if (plants.isEmpty) {
       return Center(
         child: SingleChildScrollView(
@@ -267,36 +193,40 @@ class PlantListPage extends ConsumerWidget {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
+                  color: isDark
+                      ? colorScheme.primary.withValues(alpha: 0.18)
+                      : const Color(0xFFE8F5E9),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: const Color(0xFFC8E6C9),
+                    color: isDark
+                        ? colorScheme.primary.withValues(alpha: 0.4)
+                        : const Color(0xFFC8E6C9),
                     width: 1.5,
                   ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.yard_outlined,
                   size: 34,
-                  color: Color(0xFF2F7D4A),
+                  color: colorScheme.primary,
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 "Belum ada data tanaman.",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF183E2D),
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 "Tekan tombol Tambah untuk membuat baru dan mulai memantau tanaman tomatmu.",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.5,
-                  color: Color(0xFF75857B),
+                  color: colorScheme.onSurfaceVariant,
                   height: 1.4,
                 ),
               ),
@@ -308,8 +238,8 @@ class PlantListPage extends ConsumerWidget {
 
     final isTablet = MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet;
 
-    Widget buildPlantCard(Plant plant) {
-      return PlantCard(
+    Widget buildPlantCard(Plant plant, {bool isFirst = false}) {
+      final card = PlantCard(
         plant: plant,
         margin: EdgeInsets.only(bottom: isTablet ? 0 : 14),
         onTapDetail: () {
@@ -318,6 +248,11 @@ class PlantListPage extends ConsumerWidget {
             pathParameters: {'plantId': plant.id},
           );
         },
+      );
+      if (!isFirst) return card;
+      return TutorialTarget(
+        id: TutorialTargetId.inspectPlantButton,
+        child: card,
       );
     }
 
@@ -331,13 +266,15 @@ class PlantListPage extends ConsumerWidget {
           mainAxisSpacing: 12,
           mainAxisExtent: 200,
         ),
-        itemBuilder: (context, index) => buildPlantCard(plants[index]),
+        itemBuilder: (context, index) =>
+            buildPlantCard(plants[index], isFirst: index == 0),
       );
     }
 
     return ListView.builder(
       itemCount: plants.length,
-      itemBuilder: (context, index) => buildPlantCard(plants[index]),
+      itemBuilder: (context, index) =>
+          buildPlantCard(plants[index], isFirst: index == 0),
     );
   }
 }

@@ -168,6 +168,6 @@ void main() {
     // Verifikasi data di repository terupdate
     expect(repo.plants.first.name, 'Tomat Ceri Super');
     expect(repo.plants.first.location, 'Greenhouse 2');
-    expect(find.text('Profil tanaman berhasil diperbarui.'), findsOneWidget);
+    expect(find.text('Data tanaman berhasil diperbarui.'), findsOneWidget);
   });
 }

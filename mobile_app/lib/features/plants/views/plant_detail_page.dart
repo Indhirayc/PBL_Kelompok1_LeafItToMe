@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/theme/app_breakpoints.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../../detection/presentation/pages/data_inspection_page.dart';
 import '../../history/data/history_data.dart' hide HistoryRecord;
@@ -14,6 +13,7 @@ import '../../history/widgets/scanned_leaf_image.dart';
 import '../../../../data/models/scan_record_model.dart';
 import '../models/plant.dart';
 import '../providers/plant_provider.dart';
+import '../widgets/plant_image.dart';
 import 'history_detail_page.dart';
 
 class _HistoryPreview {
@@ -63,62 +63,34 @@ class PlantDetailPage extends ConsumerWidget {
         .toList();
   }
 
-  void _showDeleteDialog(BuildContext context, WidgetRef ref, Plant plant) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text(
-            'Hapus Tanaman',
-            style: TextStyle(
-              color: Color(0xFF1F3826),
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text(
-            "Apakah Anda yakin ingin menghapus '${plant.name}'?",
-            style: const TextStyle(
-              color: Color(0xFF65756A),
-              fontSize: 14,
-              height: 1.5,
-            ),
-          ),
-          actions: [
-            AppButton(
-              label: 'Batal',
-              width: null,
-              height: 50,
-              variant: AppButtonVariant.secondary,
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-            ),
-            AppButton(
-              label: 'Hapus',
-              width: null,
-              height: 50,
-              variant: AppButtonVariant.destructive,
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                await ref.read(plantProvider.notifier).deletePlant(plant.id);
-                if (context.mounted) {
-                  context.goNamed('plants');
-                }
-              },
-            ),
-          ],
-        );
-      },
+  Future<void> _showDeleteDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Plant plant,
+  ) async {
+    final shouldDelete = await AppFeedback.confirm(
+      context,
+      title: 'Hapus Tanaman',
+      message: "Apakah Anda yakin ingin menghapus '${plant.name}'?",
+      confirmLabel: 'Hapus',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
+    if (!shouldDelete) return;
+    await ref.read(plantProvider.notifier).deletePlant(plant.id);
+    if (context.mounted) {
+      context.goNamed('plants');
+    }
   }
 
-  Widget _buildPlantAvatar(Plant plant, {double size = 58}) {
-    if (plant.imagePath != null && File(plant.imagePath!).existsSync()) {
+  Widget _buildPlantAvatar(
+    BuildContext context,
+    Plant plant, {
+    double size = 58,
+  }) {
+    final fallback = _buildDefaultPlantAvatar(context, size: size);
+    if (resolvePlantImageProvider(plant.imagePath) != null) {
       return Container(
         width: size,
         height: size,
@@ -126,25 +98,28 @@ class PlantDetailPage extends ConsumerWidget {
         decoration: const BoxDecoration(
           shape: BoxShape.circle,
         ),
-        child: Image.file(
-          File(plant.imagePath!),
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) =>
-              _buildDefaultPlantAvatar(size: size),
+        child: buildPlantPhotoOrFallback(
+          imagePath: plant.imagePath,
+          size: size,
+          fallback: fallback,
         ),
       );
     }
-    return _buildDefaultPlantAvatar(size: size);
+    return fallback;
   }
 
-  Widget _buildDefaultPlantAvatar({double size = 58}) {
+  Widget _buildDefaultPlantAvatar(BuildContext context, {double size = 58}) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: size,
       height: size,
-      decoration: const BoxDecoration(
-        color: Color(0xFFDCEFD9),
+      decoration: BoxDecoration(
+        color: isDark
+            ? colorScheme.primary.withValues(alpha: 0.18)
+            : const Color(0xFFDCEFD9),
         shape: BoxShape.circle,
       ),
       child: Stack(
@@ -152,7 +127,7 @@ class PlantDetailPage extends ConsumerWidget {
         children: [
           Icon(
             Icons.eco_rounded,
-            color: const Color(0xFF2E7D32),
+            color: colorScheme.primary,
             size: size * 0.55,
           ),
           Positioned(
@@ -161,8 +136,8 @@ class PlantDetailPage extends ConsumerWidget {
             child: Container(
               width: size * 0.18,
               height: size * 0.18,
-              decoration: const BoxDecoration(
-                color: Color(0xFFE53935),
+              decoration: BoxDecoration(
+                color: colorScheme.error,
                 shape: BoxShape.circle,
               ),
             ),
@@ -172,7 +147,9 @@ class PlantDetailPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildHistoryItem({
+  Widget _buildHistoryItem(
+    BuildContext context, {
+    String? scanId,
     required String title,
     required String date,
     required bool isHealthy,
@@ -180,21 +157,23 @@ class PlantDetailPage extends ConsumerWidget {
     String? photoAssetPath,
     String? cloudImageUrl,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
-          splashColor: const Color(0xFF1B5E20).withValues(alpha: 0.08),
-          highlightColor: const Color(0xFF1B5E20).withValues(alpha: 0.04),
+          splashColor: colorScheme.primary.withValues(alpha: 0.08),
+          highlightColor: colorScheme.primary.withValues(alpha: 0.04),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE3EAE3)),
+              border: Border.all(color: colorScheme.outlineVariant),
             ),
             child: Row(
               children: [
@@ -204,6 +183,7 @@ class PlantDetailPage extends ConsumerWidget {
                     width: 48,
                     height: 48,
                     child: ScannedLeafImage(
+                      scanId: scanId,
                       cloudImageUrl: cloudImageUrl,
                       localPath: photoAssetPath,
                       width: 48,
@@ -222,26 +202,26 @@ class PlantDetailPage extends ConsumerWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF1F3826),
+                          color: colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         date,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF75857B),
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: Color(0xFF9BAAA0),
+                  color: colorScheme.onSurfaceVariant,
                   size: 22,
                 ),
               ],
@@ -252,34 +232,40 @@ class PlantDetailPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyHistory() {
+  Widget _buildEmptyHistory(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAF7),
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE3EAE3)),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
-      child: const Column(
+      child: Column(
         children: [
-          Icon(Icons.history_rounded, color: Color(0xFF91A096), size: 38),
-          SizedBox(height: 10),
+          Icon(
+            Icons.history_rounded,
+            color: colorScheme.onSurfaceVariant,
+            size: 38,
+          ),
+          const SizedBox(height: 10),
           Text(
             'Belum ada riwayat pemeriksaan',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Color(0xFF1F3826),
+              color: colorScheme.onSurface,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ),
-          SizedBox(height: 5),
+          const SizedBox(height: 5),
           Text(
             'Lakukan scan daun untuk menambahkan riwayat pemeriksaan.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Color(0xFF75857B),
+              color: colorScheme.onSurfaceVariant,
               fontSize: 11,
               height: 1.4,
             ),
@@ -297,6 +283,7 @@ class PlantDetailPage extends ConsumerWidget {
     context.pushNamed(
       'history-detail',
       extra: HistoryRecord(
+        scanId: history.id,
         plantId: plant.id,
         plantName: plant.name,
         disease: history.disease,
@@ -330,17 +317,23 @@ class PlantDetailPage extends ConsumerWidget {
         name: plant.name,
         id: plant.id,
         location: plant.location,
+        imagePath: plant.imagePath,
       ),
     );
   }
 
   Widget _buildPlantInformationCard(BuildContext context, Plant plant) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       key: const Key('plantInformationCard'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFE8F5E9),
+        color: isDark ? colorScheme.surface : const Color(0xFFE8F5E9),
         borderRadius: BorderRadius.circular(20),
+        border: isDark ? Border.all(color: colorScheme.outlineVariant) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,7 +341,7 @@ class PlantDetailPage extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildPlantAvatar(plant, size: 60),
+              _buildPlantAvatar(context, plant, size: 60),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -358,10 +351,10 @@ class PlantDetailPage extends ConsumerWidget {
                       plant.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF1F3826),
+                        color: colorScheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -369,9 +362,9 @@ class PlantDetailPage extends ConsumerWidget {
                       plant.location,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF65756A),
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -381,13 +374,15 @@ class PlantDetailPage extends ConsumerWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: isDark
+                            ? colorScheme.primary.withValues(alpha: 0.18)
+                            : Colors.white,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
                         plant.status,
-                        style: const TextStyle(
-                          color: Color(0xFF1B5E20),
+                        style: TextStyle(
+                          color: colorScheme.primary,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                         ),
@@ -398,7 +393,7 @@ class PlantDetailPage extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               Material(
-                color: Colors.white,
+                color: colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   key: const Key('editProfileCardButton'),
@@ -416,23 +411,27 @@ class PlantDetailPage extends ConsumerWidget {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFC8E6C9)),
+                      border: Border.all(
+                        color: isDark
+                            ? colorScheme.outlineVariant
+                            : const Color(0xFFC8E6C9),
+                      ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.edit_outlined,
                           size: 14,
-                          color: Color(0xFF2E7D32),
+                          color: colorScheme.primary,
                         ),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
                           'Edit',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF2E7D32),
+                            color: colorScheme.primary,
                           ),
                         ),
                       ],
@@ -445,7 +444,10 @@ class PlantDetailPage extends ConsumerWidget {
           const SizedBox(height: 16),
           Text(
             'Ditanam ${plant.plantedDate}',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF65756A)),
+            style: TextStyle(
+              fontSize: 12,
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 12),
           AppButton(
@@ -465,18 +467,20 @@ class PlantDetailPage extends ConsumerWidget {
     required Plant plant,
     required AsyncValue<List<_HistoryPreview>> historiesAsync,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'Riwayat Pemeriksaan',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1F3826),
+                  color: colorScheme.onSurface,
                 ),
               ),
             ),
@@ -485,7 +489,7 @@ class PlantDetailPage extends ConsumerWidget {
                 key: const Key('viewAllHistoryButton'),
                 onPressed: () => _openAllHistory(context, plant),
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF2F7D4A),
+                  foregroundColor: colorScheme.primary,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   minimumSize: const Size(0, 36),
                   tapTargetSize: MaterialTapTargetSize.padded,
@@ -505,11 +509,13 @@ class PlantDetailPage extends ConsumerWidget {
           data: (histories) {
             final recentHistories = histories.take(3);
             if (histories.isEmpty) {
-              return _buildEmptyHistory();
+              return _buildEmptyHistory(context);
             }
             return Column(
               children: recentHistories.map((history) {
                 return _buildHistoryItem(
+                  context,
+                  scanId: history.id,
                   title: history.disease,
                   date: history.formattedDate,
                   isHealthy: history.isHealthy,
@@ -584,10 +590,13 @@ class PlantDetailPage extends ConsumerWidget {
     VoidCallback? onRetry,
     VoidCallback? onBack,
   }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         toolbarHeight: 56,
@@ -600,16 +609,16 @@ class PlantDetailPage extends ConsumerWidget {
               context.goNamed('plants');
             }
           },
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
         ),
-        title: const Text(
+        title: Text(
           'Detail Tanaman',
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontWeight: FontWeight.bold,
             fontSize: 20,
           ),
@@ -622,13 +631,13 @@ class PlantDetailPage extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (loading)
-                const CircularProgressIndicator(color: Color(0xFF2F7D4A))
+                CircularProgressIndicator(color: colorScheme.primary)
               else
                 Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF75857B),
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 14,
                   ),
                 ),
@@ -637,8 +646,8 @@ class PlantDetailPage extends ConsumerWidget {
                 Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF75857B),
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 14,
                   ),
                 ),
@@ -669,10 +678,13 @@ class PlantDetailPage extends ConsumerWidget {
     Plant plant,
     AsyncValue<List<_HistoryPreview>> historiesAsync,
   ) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         toolbarHeight: 56,
@@ -685,16 +697,16 @@ class PlantDetailPage extends ConsumerWidget {
               context.goNamed('plants');
             }
           },
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
         ),
-        title: const Text(
+        title: Text(
           'Detail Tanaman',
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontWeight: FontWeight.bold,
             fontSize: 20,
           ),
@@ -714,7 +726,7 @@ class PlantDetailPage extends ConsumerWidget {
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             splashRadius: 22,
-            color: const Color(0xFF2F7D4A),
+            color: colorScheme.primary,
             icon: const Icon(Icons.edit_outlined, size: 22),
           ),
           Padding(
@@ -727,7 +739,7 @@ class PlantDetailPage extends ConsumerWidget {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
               splashRadius: 22,
-              color: const Color(0xFFD32F2F),
+              color: colorScheme.error,
               icon: const Icon(Icons.delete_outline_rounded, size: 22),
             ),
           ),

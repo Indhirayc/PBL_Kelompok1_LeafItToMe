@@ -7,8 +7,16 @@ import 'package:mobile_app/features/history/data/history_data.dart';
 import 'package:mobile_app/features/history/views/treatment_recommendation_page.dart';
 
 void main() {
-  final record = HistoryData.records.firstWhere(
-    (item) => item.diseaseName == 'Bacterial Spot',
+  final record = HistoryRecord(
+    id: 'H-TEST-TR',
+    plantId: 'TMT-001',
+    plantName: 'Tomat Pot Depan',
+    diseaseName: 'Bacterial Spot',
+    latinName: 'Xanthomonas spp.',
+    date: DateTime(2026, 9, 18, 9, 15),
+    accuracy: 89,
+    isHealthy: false,
+    note: 'Terdapat bercak cokelat pada beberapa daun.',
   );
 
   HistoryRecord recordForDisease(String diseaseName) {
@@ -31,7 +39,7 @@ void main() {
     );
 
     expect(find.text('Rekomendasi Penanganan'), findsOneWidget);
-    expect(find.text('Langkah penanganan dan pencegahan.'), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
     expect(find.text('Bacterial Spot'), findsOneWidget);
     expect(find.text('Penanganan Awal'), findsOneWidget);
     expect(

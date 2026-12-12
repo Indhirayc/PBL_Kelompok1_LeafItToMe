@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 import '../../detection/presentation/pages/data_inspection_page.dart';
 import '../models/plant.dart';
@@ -74,13 +75,10 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
       builder: (context, child) {
+        final theme = Theme.of(context);
         return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF1B5E20),
-              onPrimary: Colors.white,
-              onSurface: Colors.black87,
-            ),
+          data: theme.copyWith(
+            colorScheme: theme.colorScheme,
           ),
           child: child ?? const SizedBox.shrink(),
         );
@@ -113,9 +111,13 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
   }
 
   void _showImagePickerModal() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -127,12 +129,12 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Foto Tanaman',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1F3826),
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -140,12 +142,14 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
+                      color: isDark
+                          ? colorScheme.primary.withValues(alpha: 0.18)
+                          : const Color(0xFFE8F5E9),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.camera_alt_rounded,
-                      color: Color(0xFF2E7D32),
+                      color: colorScheme.primary,
                     ),
                   ),
                   title: const Text('Ambil Foto dengan Kamera'),
@@ -158,12 +162,14 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
+                      color: isDark
+                          ? colorScheme.primary.withValues(alpha: 0.18)
+                          : const Color(0xFFE8F5E9),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.photo_library_rounded,
-                      color: Color(0xFF2E7D32),
+                      color: colorScheme.primary,
                     ),
                   ),
                   title: const Text('Pilih dari Galeri'),
@@ -177,17 +183,19 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                     leading: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFEBEE),
+                        color: isDark
+                            ? colorScheme.error.withValues(alpha: 0.18)
+                            : const Color(0xFFFFEBEE),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.delete_outline_rounded,
-                        color: Color(0xFFD32F2F),
+                        color: colorScheme.error,
                       ),
                     ),
-                    title: const Text(
+                    title: Text(
                       'Hapus Foto',
-                      style: TextStyle(color: Color(0xFFD32F2F)),
+                      style: TextStyle(color: colorScheme.error),
                     ),
                     onTap: () {
                       Navigator.pop(modalContext);
@@ -226,8 +234,9 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
     } catch (error, stackTrace) {
       debugPrint('Gagal menyimpan tanaman: $error\n$stackTrace');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tanaman gagal disimpan. Coba lagi.')),
+        AppFeedback.showError(
+          context,
+          'Data tanaman gagal disimpan. Silakan coba lagi.',
         );
       }
       return;
@@ -245,6 +254,7 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
         name: newPlant.name,
         id: newPlant.id,
         location: newPlant.location,
+        imagePath: newPlant.imagePath,
       ),
       inspectionDate: DateTime.now(),
       note: newPlant.note ?? '',
@@ -266,26 +276,30 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         toolbarHeight: 56,
         leading: IconButton(
           tooltip: 'Kembali',
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
           onPressed: () => context.pop(),
         ),
-        title: const Text(
+        title: Text(
           "Tambah Tanaman",
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontWeight: FontWeight.bold,
             fontSize: 20,
           ),
@@ -312,15 +326,21 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                             width: 90,
                             height: 90,
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEBF5EE),
+                              color: isDark
+                                  ? colorScheme.primary.withValues(alpha: 0.16)
+                                  : const Color(0xFFEBF5EE),
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: const Color(0xFFC8E6C9),
+                                color: isDark
+                                    ? colorScheme.primary.withValues(alpha: 0.35)
+                                    : const Color(0xFFC8E6C9),
                                 width: 2,
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.05),
+                                  color: Colors.black.withValues(
+                                    alpha: isDark ? 0.25 : 0.05,
+                                  ),
                                   blurRadius: 10,
                                   offset: const Offset(0, 3),
                                 ),
@@ -334,10 +354,10 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                                       height: 90,
                                       fit: BoxFit.cover,
                                     )
-                                  : const Center(
+                                  : Center(
                                       child: Icon(
                                         Icons.spa_rounded,
-                                        color: Color(0xFF2F7D4A),
+                                        color: colorScheme.primary,
                                         size: 42,
                                       ),
                                     ),
@@ -350,16 +370,16 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                               width: 30,
                               height: 30,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF2F7D4A),
+                                color: colorScheme.primary,
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: Colors.white,
+                                  color: theme.scaffoldBackgroundColor,
                                   width: 2,
                                 ),
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.camera_alt_rounded,
-                                color: Colors.white,
+                                color: colorScheme.onPrimary,
                                 size: 15,
                               ),
                             ),
@@ -374,8 +394,8 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                         _selectedImage != null
                             ? 'Ubah Foto Tanaman'
                             : 'Tambah Foto Tanaman',
-                        style: const TextStyle(
-                          color: Color(0xFF2F7D4A),
+                        style: TextStyle(
+                          color: colorScheme.primary,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -387,12 +407,12 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
               const SizedBox(height: 20),
 
               // Field Nama Tanaman
-              const Text(
+              Text(
                 "Nama tanaman",
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1F3826),
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 8),
@@ -401,27 +421,27 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                 decoration: InputDecoration(
                   hintText: "Contoh: Tomat Pot Teras",
                   hintStyle: TextStyle(
-                    color: Colors.grey.shade400,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                     fontSize: 14,
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: colorScheme.surface,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF1B5E20),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
                       width: 1.5,
                     ),
                   ),
@@ -432,12 +452,12 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
               const SizedBox(height: 16),
 
               // Field Lokasi Tanaman
-              const Text(
+              Text(
                 "Lokasi tanaman",
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1F3826),
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 8),
@@ -446,27 +466,27 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                 decoration: InputDecoration(
                   hintText: "Contoh: Teras depan",
                   hintStyle: TextStyle(
-                    color: Colors.grey.shade400,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                     fontSize: 14,
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: colorScheme.surface,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF1B5E20),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
                       width: 1.5,
                     ),
                   ),
@@ -477,12 +497,12 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
               const SizedBox(height: 16),
 
               // Field Tanggal Tanam
-              const Text(
+              Text(
                 "Tanggal tanam",
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1F3826),
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 8),
@@ -492,33 +512,33 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                 onTap: _selectDate,
                 decoration: InputDecoration(
                   hintText: "Pilih tanggal tanam",
-                  suffixIcon: const Icon(
+                  suffixIcon: Icon(
                     Icons.calendar_month_rounded,
-                    color: Color(0xFF2F7D4A),
+                    color: colorScheme.primary,
                     size: 20,
                   ),
                   hintStyle: TextStyle(
-                    color: Colors.grey.shade700,
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 14,
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: colorScheme.surface,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF1B5E20),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
                       width: 1.5,
                     ),
                   ),
@@ -527,12 +547,12 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
               const SizedBox(height: 16),
 
               // Field Catatan (opsional)
-              const Text(
+              Text(
                 "Catatan (opsional)",
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1F3826),
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 8),
@@ -542,27 +562,27 @@ class _AddPlantPageState extends ConsumerState<AddPlantPage> {
                 decoration: InputDecoration(
                   hintText: "Tambahkan informasi tanaman",
                   hintStyle: TextStyle(
-                    color: Colors.grey.shade400,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
                     fontSize: 14,
                   ),
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: colorScheme.surface,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderSide: BorderSide(color: colorScheme.outlineVariant),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF1B5E20),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
                       width: 1.5,
                     ),
                   ),

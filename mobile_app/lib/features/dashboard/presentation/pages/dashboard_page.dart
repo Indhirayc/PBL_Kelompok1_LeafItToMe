@@ -1,19 +1,24 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
+import '../../../../core/providers/database_providers.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+import '../../../../features/tutorial/data/tutorial_steps.dart';
+import '../../../../features/tutorial/presentation/controllers/tutorial_controller.dart';
+import '../../../../features/tutorial/presentation/widgets/tutorial_target.dart';
 import '../../../../features/detection/presentation/pages/data_inspection_page.dart'
     show InspectionPlant;
 import '../../../../features/history/data/history_data.dart'
     show HistoryData, HistoryPlant;
 import '../../../../features/plants/models/plant.dart';
 import '../../../../features/plants/providers/plant_provider.dart';
+import '../../../../features/plants/widgets/plant_activity_stats_row.dart';
+import '../../../../features/plants/widgets/plant_image.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -26,14 +31,7 @@ class DashboardPage extends ConsumerWidget {
   static const Color accentGreen = Color(0xFFE8F5E9);
 
   void _showNavigationError(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Data tanaman tidak ditemukan.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    AppFeedback.showWarning(context, 'Data tanaman tidak ditemukan.');
   }
 
   void _openPlantDetail(BuildContext context, String id) {
@@ -80,6 +78,7 @@ class DashboardPage extends ConsumerWidget {
         id: plant.id,
         name: plant.name,
         location: plant.location,
+        imagePath: plant.imagePath,
       ),
     );
   }
@@ -93,11 +92,7 @@ class DashboardPage extends ConsumerWidget {
     } catch (error, stackTrace) {
       debugPrint('Gagal menyiapkan ID tanaman: $error\n$stackTrace');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Form tambah tanaman belum dapat dibuka.'),
-          ),
-        );
+        AppFeedback.showError(context, 'Form tambah tanaman belum dapat dibuka.');
       }
     }
   }
@@ -105,12 +100,34 @@ class DashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plantsAsync = ref.watch(plantProvider);
+    final currentUserId = ref.watch(currentUserIdProvider);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final hasPlants = (plantsAsync.value ?? const <Plant>[]).isNotEmpty;
+      final userRepo = ref.read(userRepositoryProvider);
+      final serverCompleted = userRepo.usesPhpAuth
+          ? userRepo.currentSession?.user.tutorialCompleted
+          : null;
+      TutorialController.instance.maybeStartFirstTime(
+        context,
+        userId: currentUserId,
+        hasPlants: hasPlants,
+        serverCompleted: serverCompleted,
+        resolveServerCompleted: userRepo.usesPhpAuth
+            ? () async => (await userRepo.getCurrentUserProfile())?.tutorialCompleted
+            : null,
+        onCompleted: userRepo.markTutorialCompleted,
+      );
+    });
 
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         toolbarHeight: 64,
-        backgroundColor: backgroundColor,
+        backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
@@ -126,14 +143,14 @@ class DashboardPage extends ConsumerWidget {
                 height: 38,
                 fit: BoxFit.contain,
                 filterQuality: FilterQuality.high,
-                errorBuilder: (context, error, stackTrace) => const Icon(
+                errorBuilder: (context, error, stackTrace) => Icon(
                   Icons.eco_rounded,
-                  color: primaryGreen,
+                  color: colorScheme.primary,
                   size: 28,
                 ),
               ),
               const SizedBox(width: 10),
-              const Column(
+              Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -142,17 +159,17 @@ class DashboardPage extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Color(0xFF1F3826),
+                      color: colorScheme.onSurface,
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                       letterSpacing: -0.3,
                     ),
                   ),
-                  SizedBox(height: 1),
+                  const SizedBox(height: 1),
                   Text(
                     'Beranda',
                     style: TextStyle(
-                      color: Color(0xFF75857B),
+                      color: colorScheme.onSurfaceVariant,
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                     ),
@@ -162,6 +179,20 @@ class DashboardPage extends ConsumerWidget {
             ],
           ),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              key: const Key('dashboardRemindersButton'),
+              tooltip: 'Pengingat Tanaman',
+              onPressed: () => context.pushNamed('reminders'),
+              icon: Icon(
+                Icons.notifications_outlined,
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         top: false,
@@ -293,13 +324,17 @@ class DashboardPage extends ConsumerWidget {
 
   // --- KONDISI 1: BELUM MEMILIKI TANAMAN (EMPTY STATE) ---
   Widget _buildEmptyDashboard(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -313,36 +348,42 @@ class DashboardPage extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: accentGreen,
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.18)
+                  : accentGreen,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.yard_outlined,
               size: 56,
-              color: primaryGreen,
+              color: colorScheme.primary,
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Belum Memiliki Tanaman',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: darkGreen,
+              color: colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Kamu belum merawat tanaman apapun saat ini.\nTambah tanaman baru atau pelajari panduan budidaya!',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: secondaryText, height: 1.4),
+            style: TextStyle(
+              fontSize: 13,
+              color: colorScheme.onSurfaceVariant,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 20),
           ElevatedButton.icon(
             onPressed: () => _openAddPlant(context, ref),
             style: ElevatedButton.styleFrom(
-              backgroundColor: primaryGreen,
-              foregroundColor: Colors.white,
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -366,45 +407,15 @@ class DashboardPage extends ConsumerWidget {
     List<Plant> plants,
     WidgetRef ref,
   ) {
-    final healthyCount = plants
-        .where((plant) => plant.status.toLowerCase() == 'sehat')
-        .length;
+    final stats =
+        ref.watch(plantActivityStatsProvider).value ?? PlantActivityStats.empty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Ringkasan Status Tanaman (Stat Cards)
-        Row(
-          children: [
-            Expanded(
-              child: _buildStatCard(
-                title: 'Total Tanaman',
-                value: '${plants.length}',
-                color: const Color(0xFF2E7D32),
-                bgColor: const Color(0xFFF6FAF7),
-                borderColor: const Color(0xFFD8EADC),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                title: 'Kondisi Sehat',
-                value: '$healthyCount',
-                color: const Color(0xFF2E7D32),
-                bgColor: const Color(0xFFF1F9F3),
-                borderColor: const Color(0xFFC7E6CD),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                title: 'Perlu Perhatian',
-                value: '${plants.length - healthyCount}',
-                color: const Color(0xFFED6C02),
-                bgColor: const Color(0xFFFFF7ED),
-                borderColor: const Color(0xFFFFDEC0),
-              ),
-            ),
-          ],
+        // Ringkasan Status Tanaman (3 Stat Cards)
+        TutorialTarget(
+          id: TutorialTargetId.dashboardStats,
+          child: PlantActivityStatsRow(stats: stats),
         ),
         const SizedBox(height: 24),
 
@@ -414,12 +425,12 @@ class DashboardPage extends ConsumerWidget {
           children: [
             GestureDetector(
               onTap: () => context.goNamed('plants'),
-              child: const Text(
+              child: Text(
                 'Tanamanku',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: darkGreen,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ),
@@ -443,7 +454,6 @@ class DashboardPage extends ConsumerWidget {
                     width: cardWidth,
                     child: _buildPlantItemCard(
                       name: plant.name,
-                      code: plant.id,
                       location: plant.location,
                       lastCheck: plant.lastInspectionDate,
                       status: plant.status,
@@ -453,7 +463,6 @@ class DashboardPage extends ConsumerWidget {
                       onOpenSummary: () => _showPlantDetailModal(
                         context,
                         plant.name,
-                        plant.id,
                         plant.status,
                       ),
                       onOpenHistory: () =>
@@ -474,61 +483,8 @@ class DashboardPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildStatCard({
-    required String title,
-    required String value,
-    required Color color,
-    Color bgColor = Colors.white,
-    Color borderColor = const Color(0xFFE3EAE4),
-  }) {
-    return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: darkGreen,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildPlantItemCard({
     required String name,
-    required String code,
     required String location,
     required String lastCheck,
     required String status,
@@ -540,191 +496,191 @@ class DashboardPage extends ConsumerWidget {
     required VoidCallback onOpenLatestHistory,
     required VoidCallback onInspect,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    return Builder(
+      builder: (context) {
+        final theme = Theme.of(context);
+        final colorScheme = theme.colorScheme;
+        final isDark = theme.brightness == Brightness.dark;
+        final healthyBadgeBg =
+            isDark ? const Color(0xFF193221) : const Color(0xFFE8F5E9);
+        final attentionBadgeBg =
+            isDark ? const Color(0xFF332512) : const Color(0xFFFFF3E0);
+        final healthyColor =
+            isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32);
+        final attentionColor =
+            isDark ? const Color(0xFFFFB74D) : const Color(0xFFED6C02);
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colorScheme.outlineVariant),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: isHealthy
-                      ? const Color(0xFFE8F5E9)
-                      : const Color(0xFFFFF3E0),
-                  shape: BoxShape.circle,
-                ),
-                child: imagePath != null && File(imagePath).existsSync()
-                    ? Image.file(
-                        File(imagePath),
-                        width: 48,
-                        height: 48,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Center(
-                          child: Icon(
-                            Icons.eco_rounded,
-                            color: isHealthy
-                                ? const Color(0xFF2E7D32)
-                                : const Color(0xFFED6C02),
-                            size: 26,
-                          ),
-                        ),
-                      )
-                    : Center(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: isHealthy ? healthyBadgeBg : attentionBadgeBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: buildPlantPhotoOrFallback(
+                      imagePath: imagePath,
+                      size: 48,
+                      fallback: Center(
                         child: Icon(
                           Icons.eco_rounded,
-                          color: isHealthy
-                              ? const Color(0xFF2E7D32)
-                              : const Color(0xFFED6C02),
+                          color: isHealthy ? healthyColor : attentionColor,
                           size: 26,
                         ),
                       ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GestureDetector(
-                      onTap: onOpenSummary,
-                      child: Text(
-                        name,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: darkGreen,
-                        ),
-                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      location,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: secondaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    GestureDetector(
-                      onTap: onInspect,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isHealthy
-                              ? const Color(0xFFE8F5E9)
-                              : const Color(0xFFFFF3E0),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          status,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isHealthy
-                                ? const Color(0xFF2E7D32)
-                                : const Color(0xFFED6C02),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        GestureDetector(
+                          onTap: onOpenSummary,
+                          child: Text(
+                            name,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const Divider(height: 1, color: borderColor),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GestureDetector(
-                      onTap: onOpenHistory,
-                      child: const Text(
-                        'Pemeriksaan terakhir',
-                        style: TextStyle(fontSize: 11, color: secondaryText),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    GestureDetector(
-                      onTap: onOpenLatestHistory,
-                      child: Text(
-                        lastCheck,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: darkGreen,
+                        const SizedBox(height: 2),
+                        Text(
+                          location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 6),
+                        GestureDetector(
+                          onTap: onInspect,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  isHealthy ? healthyBadgeBg : attentionBadgeBg,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color:
+                                    isHealthy ? healthyColor : attentionColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              OutlinedButton(
-                onPressed: onTap,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: primaryGreen,
-                  side: const BorderSide(color: primaryGreen, width: 1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Text(
-                      'Lihat Detail',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Divider(height: 1, color: colorScheme.outlineVariant),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        GestureDetector(
+                          onTap: onOpenHistory,
+                          child: Text(
+                            'Pemeriksaan terakhir',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        GestureDetector(
+                          onTap: onOpenLatestHistory,
+                          child: Text(
+                            lastCheck,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(width: 4),
-                    Icon(Icons.chevron_right, size: 16),
-                  ],
-                ),
+                  ),
+                  OutlinedButton(
+                    onPressed: onTap,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colorScheme.primary,
+                      side: BorderSide(color: colorScheme.primary, width: 1),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Lihat Detail',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(width: 4),
+                        Icon(Icons.chevron_right, size: 16),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   void _showPlantDetailModal(
     BuildContext context,
     String name,
-    String code,
     String status,
   ) {
     showModalBottomSheet(
@@ -732,7 +688,9 @@ class DashboardPage extends ConsumerWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
+      builder: (modalContext) {
+        final theme = Theme.of(modalContext);
+        final colorScheme = theme.colorScheme;
         return Padding(
           padding: const EdgeInsets.all(24.0),
           child: Column(
@@ -744,7 +702,7 @@ class DashboardPage extends ConsumerWidget {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: borderColor,
+                    color: colorScheme.outlineVariant,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -754,27 +712,30 @@ class DashboardPage extends ConsumerWidget {
                 name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: darkGreen,
+                  color: colorScheme.onSurface,
                 ),
               ),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: backgroundColor,
+                  color: theme.scaffoldBackgroundColor,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline, color: primaryGreen),
+                    Icon(Icons.info_outline, color: colorScheme.primary),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Status Tanaman: $status.\nKondisi terpantau baik dan dalam masa pertumbuhan.',
-                        style: const TextStyle(fontSize: 13, color: darkGreen),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ],

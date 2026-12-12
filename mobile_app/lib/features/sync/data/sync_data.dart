@@ -21,11 +21,15 @@ class SyncItem {
   final String plantName;
   final String diseaseName;
   final DateTime date;
+  final String? localImagePath;
+  final String? cloudImageUrl;
 
   const SyncItem({
     required this.id,
     required this.plantName,
     required this.diseaseName,
     required this.date,
+    this.localImagePath,
+    this.cloudImageUrl,
   });
 }

@@ -14,8 +14,6 @@ class GuideVideoSection extends StatefulWidget {
 }
 
 class _GuideVideoSectionState extends State<GuideVideoSection> {
-  static const Color darkGreen = Color(0xFF183E2D);
-
   final GuideContentRepository _repository = GuideContentRepository();
 
   GuideContentModel? _guide;
@@ -92,12 +90,12 @@ class _GuideVideoSectionState extends State<GuideVideoSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Video Panduan',
           style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
-            color: darkGreen,
+            color: Theme.of(context).colorScheme.onSurface,
             letterSpacing: -0.2,
           ),
         ),

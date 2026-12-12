@@ -8,7 +8,8 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/services/tflite_service.dart';
 import '../../../../core/widgets/app_content_layout.dart';
-import '../../../../core/widgets/app_page_header.dart';
+import '../../../../core/widgets/app_detail_app_bar.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import 'data_inspection_page.dart';
 
 class InspectionPhotoSelection {
@@ -40,12 +41,6 @@ class PhotoPreviewPage extends StatefulWidget {
 }
 
 class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
-  static const Color _background = Color(0xFFFBFCF9);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _primaryGreen = Color(0xFF1F7338);
-  static const Color _secondaryText = Color(0xFF718478);
-  static const Color _paleGreen = Color(0xFFEEF6E8);
-
   bool _isAnalyzing = false;
 
   Future<void> _analyzeImage() async {
@@ -116,10 +111,7 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
 
       if (!mounted) return;
 
-      _showMessage(
-        e.message,
-        backgroundColor: Colors.orange.shade800,
-      );
+      AppFeedback.showWarning(context, e.message);
     } catch (e, stackTrace) {
       if (kDebugMode) {
         debugPrint('Error saat inferensi TFLite: $e');
@@ -128,10 +120,9 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
 
       if (!mounted) return;
 
-      _showMessage(
-        'Analisis gagal. Periksa foto dan konfigurasi model, '
-        'lalu coba kembali.',
-        backgroundColor: Colors.red.shade700,
+      AppFeedback.showError(
+        context,
+        'Gambar tidak dapat dianalisis. Silakan coba foto lainnya.',
       );
     } finally {
       if (mounted) {
@@ -142,38 +133,25 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
     }
   }
 
-  void _showMessage(
-    String message, {
-    required Color backgroundColor,
-  }) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: backgroundColor,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-  }
-
   @override
   Widget build(BuildContext context) {
     final imageFile = widget.selection.imageFile;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppDetailAppBar(
+        title: 'Preview Foto',
+        onBack: () => context.pop(),
+      ),
       body: AppContentLayout(
+        alignment: Alignment.topCenter,
         child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(context),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  child: Column(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(16),
@@ -198,11 +176,11 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
                               ),
                       ),
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'Pastikan daun terlihat jelas dan tidak buram.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: _secondaryText,
+                          color: colorScheme.onSurfaceVariant,
                           fontSize: 11,
                         ),
                       ),
@@ -223,9 +201,9 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
                           ),
                           label: const Text('Ambil Ulang'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: _primaryGreen,
-                            side: const BorderSide(
-                              color: _primaryGreen,
+                            foregroundColor: colorScheme.primary,
+                            side: BorderSide(
+                              color: colorScheme.primary,
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
@@ -248,11 +226,11 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
                               : _analyzeImage,
                           iconAlignment: IconAlignment.end,
                           icon: _isAnalyzing
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
-                                    color: Colors.white,
+                                    color: colorScheme.onPrimary,
                                     strokeWidth: 2,
                                   ),
                                 )
@@ -266,8 +244,8 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
                                 : 'Analisis Sekarang',
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: _primaryGreen,
-                            foregroundColor: Colors.white,
+                            backgroundColor: colorScheme.primary,
+                            foregroundColor: colorScheme.onPrimary,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
@@ -285,40 +263,33 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return AppPageHeader(
-      title: 'Preview Foto',
-      showBackButton: true,
-      onBack: () => context.pop(),
-    );
-  }
+            ),
+          );
+        }
 
   Widget _buildImageError() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       height: 280,
       width: double.infinity,
-      color: _paleGreen,
+      color: isDark ? colorScheme.surface : const Color(0xFFEEF6E8),
       alignment: Alignment.center,
-      child: const Column(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             Icons.broken_image_outlined,
             size: 42,
-            color: _secondaryText,
+            color: colorScheme.onSurfaceVariant,
           ),
-          SizedBox(height: 8),
+          const SizedBox(height: 8),
           Text(
             'Foto tidak dapat ditampilkan',
             style: TextStyle(
-              color: _secondaryText,
+              color: colorScheme.onSurfaceVariant,
               fontSize: 12,
             ),
           ),
@@ -328,28 +299,33 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
   }
 
   Widget _buildSampleNotice() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF2C4),
+        color: isDark
+            ? const Color(0xFFFFD54F).withValues(alpha: 0.16)
+            : const Color(0xFFFFF2C4),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             Icons.info_outline_rounded,
-            color: Color(0xFF94701A),
+            color: isDark ? const Color(0xFFFFD54F) : const Color(0xFF94701A),
             size: 16,
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Gunakan foto daun tomat yang jelas untuk '
               'mendapatkan hasil prediksi yang lebih baik.',
               style: TextStyle(
-                color: Color(0xFF715815),
+                color:
+                    isDark ? const Color(0xFFFFE082) : const Color(0xFF715815),
                 fontSize: 10,
                 height: 1.35,
               ),
@@ -361,21 +337,27 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
   }
 
   Widget _buildPrivacyNotice() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _paleGreen,
+        color: isDark
+            ? colorScheme.primary.withValues(alpha: 0.14)
+            : const Color(0xFFEEF6E8),
         borderRadius: BorderRadius.circular(13),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Icon(
             Icons.phone_android_rounded,
-            color: _darkGreen,
+            color: colorScheme.onSurface,
             size: 18,
           ),
-          SizedBox(width: 10),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -383,16 +365,16 @@ class _PhotoPreviewPageState extends State<PhotoPreviewPage> {
                 Text(
                   'On-Device Inference',
                   style: TextStyle(
-                    color: _darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
                   'Prediksi diproses secara lokal tanpa internet.',
                   style: TextStyle(
-                    color: _secondaryText,
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 10,
                   ),
                 ),

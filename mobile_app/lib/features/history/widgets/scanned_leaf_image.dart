@@ -1,25 +1,28 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/services/photo_cache_service.dart';
+import '../../../core/cache/cached_network_image_view.dart';
+import '../../../core/cache/persistent_image_cache.dart';
+import '../../../core/providers/database_providers.dart';
+import '../../../core/utils/signed_photo_url_cache.dart';
+import '../../../data/datasources/remote/scan_api_source.dart';
 
-/// Widget untuk menampilkan foto daun hasil pemindaian dengan strategi
-/// **Hybrid (Opsi C)**:
-///
-/// 1. **Lokal dulu** — berkas di memori HP dipakai apa adanya (instan dan
-///    tetap tampil saat offline); aset bundel juga langsung dipakai.
-/// 2. **Cache cloud** — bila berkas lokal hilang (mis. dibersihkan sistem),
-///    foto ditarik dari URL cloud; hasilnya di-cache terkompresi sehingga
-///    pembukaan berikutnya instan.
-/// 3. **HP baru** — foto otomatis ditarik dari cloud hanya saat lokal tidak
-///    ada; setelah ter-cache tetap instan dan hemat memori.
-///
-/// Bila seluruh sumber tidak tersedia (offline & belum ada cache), widget
-/// secara anggun (gracefully) menampilkan placeholder default.
-class ScannedLeafImage extends StatefulWidget {
+/// Widget untuk menampilkan foto daun hasil pemindaian.
+/// Prioritas resolusi sumber foto:
+/// 1. Berkas lokal di memori HP (File system path) jika masih ada.
+/// 2. Private Cloudinary URL (`/image/private/`) via `GET /api/scans/{id}/image-url` + cache in-memory.
+/// 3. Public / Legacy Cloudinary `upload` URL atau HTTP/HTTPS lain via `Image.network`.
+/// 4. Legacy PHP relative path `/api/scans/{id}/image` via `fetchScanImageBytes`.
+/// 5. Aset bundel aplikasi (`assets/...`) atau placeholder default.
+class ScannedLeafImage extends StatelessWidget {
   const ScannedLeafImage({
     super.key,
+    this.scanId,
+    this.userId,
     this.cloudImageUrl,
     this.localPath,
     this.width,
@@ -29,8 +32,14 @@ class ScannedLeafImage extends StatefulWidget {
     this.isHealthy = true,
     this.fallbackAsset = 'assets/images/tomato_plant.png',
     this.fallbackWidget,
+    this.authenticatedBytesLoader,
+    this.signedUrlLoader,
+    this.signedUrlCache,
+    this.privateImageBuilder,
   });
 
+  final String? scanId;
+  final String? userId;
   final String? cloudImageUrl;
   final String? localPath;
   final double? width;
@@ -40,77 +49,39 @@ class ScannedLeafImage extends StatefulWidget {
   final bool isHealthy;
   final String fallbackAsset;
   final Widget? fallbackWidget;
+  final Future<Uint8List> Function(String scanId)? authenticatedBytesLoader;
+  final Future<ScanImageUrlResult> Function(String scanId)? signedUrlLoader;
+  final SignedPhotoUrlCache? signedUrlCache;
+  final Widget Function(
+    BuildContext context,
+    String signedUrl,
+    VoidCallback onImageError,
+  )? privateImageBuilder;
 
-  @override
-  State<ScannedLeafImage> createState() => _ScannedLeafImageState();
-}
-
-class _ScannedLeafImageState extends State<ScannedLeafImage> {
-  static final PhotoCacheService _photoCache = PhotoCacheService();
-
-  String? _resolvedPath;
-  bool _isResolving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _resolvePhoto();
+  static bool isPrivateCloudinaryUrl(String url) {
+    final trimmed = url.trim();
+    return (trimmed.startsWith('https://res.cloudinary.com/') ||
+            trimmed.startsWith('http://res.cloudinary.com/')) &&
+        trimmed.contains('/image/private/');
   }
 
-  @override
-  void didUpdateWidget(covariant ScannedLeafImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.localPath != widget.localPath ||
-        oldWidget.cloudImageUrl != widget.cloudImageUrl) {
-      _resolvePhoto();
-    }
-  }
-
-  Future<void> _resolvePhoto() async {
-    final localPath = widget.localPath;
-    final cloudImageUrl = widget.cloudImageUrl;
-
-    setState(() {
-      _isResolving = true;
-      _resolvedPath = null;
-    });
-
-    String? resolved;
-    try {
-      resolved = await _photoCache.resolve(
-        localPath: localPath,
-        cloudImageUrl: cloudImageUrl,
-      );
-    } catch (e) {
-      debugPrint('ScannedLeafImage: resolusi foto gagal: $e');
-      resolved = null;
-    }
-
-    if (!mounted) return;
-    if (localPath != widget.localPath ||
-        cloudImageUrl != widget.cloudImageUrl) {
-      // Input berubah saat resolusi berjalan; resolusi ulang sudah dipicu
-      // oleh didUpdateWidget dan hasil ini sudah usang.
-      return;
-    }
-
-    setState(() {
-      _resolvedPath = resolved;
-      _isResolving = false;
-    });
+  static String? extractLegacyPhpScanId(String url) {
+    final match = RegExp(r'^/api/scans/([^/]+)/image/?$').firstMatch(url.trim());
+    if (match == null) return null;
+    return Uri.decodeComponent(match.group(1)!);
   }
 
   Widget _buildFallback() {
-    if (widget.fallbackWidget != null) {
-      return widget.fallbackWidget!;
+    if (fallbackWidget != null) {
+      return fallbackWidget!;
     }
 
-    if (widget.isHealthy) {
+    if (isHealthy) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Image.asset(
-            widget.fallbackAsset,
+            fallbackAsset,
             fit: BoxFit.contain,
             errorBuilder: (context, error, stackTrace) => const Icon(
               Icons.eco_rounded,
@@ -123,67 +94,392 @@ class _ScannedLeafImageState extends State<ScannedLeafImage> {
     }
 
     return const Center(
-      child: Icon(Icons.eco_rounded, color: Color(0xFFD32F2F), size: 28),
-    );
-  }
-
-  Widget _buildLoading() {
-    return Container(
-      width: widget.width,
-      height: widget.height,
-      color: const Color(0xFFE8F5E9),
-      child: const Center(
-        child: SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF2F7D4A)),
-          ),
-        ),
+      child: Icon(
+        Icons.eco_rounded,
+        color: Color(0xFFD32F2F),
+        size: 28,
       ),
     );
   }
 
-  Widget _buildResolved() {
-    final path = _resolvedPath;
-    if (path == null || path.isEmpty) {
-      return _buildFallback();
-    }
-
-    if (path.startsWith('assets/')) {
-      return Image.asset(
-        path,
-        width: widget.width,
-        height: widget.height,
-        fit: widget.fit,
-        errorBuilder: (context, error, stackTrace) => _buildFallback(),
-      );
-    }
-
-    // Berkas lokal di HP (foto asli maupun hasil cache cloud).
-    return Image.file(
-      File(path),
-      width: widget.width,
-      height: widget.height,
-      fit: widget.fit,
-      errorBuilder: (context, error, stackTrace) => _buildFallback(),
+  Widget _buildNetworkImage(BuildContext context, String url) {
+    return CachedNetworkImageView(
+      imageUrl: url,
+      width: width,
+      height: height,
+      fit: fit,
+      fallbackBuilder: (_) => _buildFallback(),
     );
+  }
+
+  Widget _buildAuthenticatedPhpImage(BuildContext context, String scanId) {
+    final cacheKey = 'php://scan/$scanId';
+    final container = authenticatedBytesLoader == null
+        ? ProviderScope.containerOf(context, listen: false)
+        : null;
+    Future<Uint8List> loadBytes() async {
+      final cached = await PersistentImageCache.instance.getCachedFile(
+        cacheKey,
+      );
+      if (cached != null) {
+        return cached.readAsBytes();
+      }
+      final Uint8List bytes;
+      if (authenticatedBytesLoader != null) {
+        bytes = await authenticatedBytesLoader!(scanId);
+      } else {
+        bytes = await container!
+            .read(scanApiSourceProvider)
+            .fetchScanImageBytes(scanId);
+      }
+      if (bytes.isNotEmpty) {
+        unawaited(PersistentImageCache.instance.putBytes(cacheKey, bytes));
+      }
+      return bytes;
+    }
+
+    return FutureBuilder<Uint8List>(
+      future: loadBytes(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            width: width,
+            height: height,
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            child: const Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          );
+        }
+        final bytes = snapshot.data;
+        if (snapshot.hasError || bytes == null || bytes.isEmpty) {
+          return _buildFallback();
+        }
+        return Image.memory(
+          bytes,
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (context, error, stackTrace) => _buildFallback(),
+        );
+      },
+    );
+  }
+
+  Widget _buildCloudOrAssetOrFallback(BuildContext context) {
+    final cloud = cloudImageUrl?.trim();
+    if (cloud != null && cloud.isNotEmpty) {
+      if (isPrivateCloudinaryUrl(cloud)) {
+        final effectiveScanId = scanId?.trim();
+        if (effectiveScanId == null || effectiveScanId.isEmpty) {
+          return _buildFallback();
+        }
+        return _PrivateCloudinaryImage(
+          scanId: effectiveScanId,
+          cloudImageUrl: cloud,
+          userId: userId,
+          width: width,
+          height: height,
+          fit: fit,
+          fallback: _buildFallback(),
+          signedUrlLoader: signedUrlLoader,
+          signedUrlCache: signedUrlCache,
+          privateImageBuilder: privateImageBuilder,
+        );
+      }
+      if (cloud.startsWith('http://') || cloud.startsWith('https://')) {
+        return _buildNetworkImage(context, cloud);
+      }
+      final legacyScanId = extractLegacyPhpScanId(cloud);
+      if (legacyScanId != null) {
+        return _buildAuthenticatedPhpImage(context, legacyScanId);
+      }
+    }
+
+    final path = localPath?.trim();
+    if (path != null && path.isNotEmpty) {
+      if (path.startsWith('http://') || path.startsWith('https://')) {
+        return _buildNetworkImage(context, path);
+      }
+      if (path.startsWith('assets/')) {
+        return Image.asset(
+          path,
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (context, error, stackTrace) => _buildFallback(),
+        );
+      }
+    }
+
+    return _buildFallback();
   }
 
   @override
   Widget build(BuildContext context) {
     Widget content;
-    if (_isResolving && _resolvedPath == null) {
-      content = _buildLoading();
+    final path = localPath?.trim();
+
+    // Prioritaskan berkas lokal yang masih ada di perangkat (instan & aman saat offline/pending),
+    // lalu fallback ke private Cloudinary / public cloud URL / legacy PHP / aset / placeholder.
+    if (path != null &&
+        path.isNotEmpty &&
+        !path.startsWith('http://') &&
+        !path.startsWith('https://') &&
+        !path.startsWith('assets/')) {
+      final file = File(path);
+      if (file.existsSync()) {
+        content = Image.file(
+          file,
+          width: width,
+          height: height,
+          fit: fit,
+          errorBuilder: (context, error, stackTrace) =>
+              _buildCloudOrAssetOrFallback(context),
+        );
+      } else {
+        content = _buildCloudOrAssetOrFallback(context);
+      }
     } else {
-      content = _buildResolved();
+      content = _buildCloudOrAssetOrFallback(context);
     }
 
-    if (widget.borderRadius != null) {
-      return ClipRRect(borderRadius: widget.borderRadius!, child: content);
+    if (borderRadius != null) {
+      return ClipRRect(
+        borderRadius: borderRadius!,
+        child: content,
+      );
     }
 
     return content;
+  }
+}
+
+class _PrivateCloudinaryImage extends StatefulWidget {
+  const _PrivateCloudinaryImage({
+    required this.scanId,
+    required this.cloudImageUrl,
+    required this.userId,
+    required this.width,
+    required this.height,
+    required this.fit,
+    required this.fallback,
+    required this.signedUrlLoader,
+    required this.signedUrlCache,
+    required this.privateImageBuilder,
+  });
+
+  final String scanId;
+  final String cloudImageUrl;
+  final String? userId;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Widget fallback;
+  final Future<ScanImageUrlResult> Function(String scanId)? signedUrlLoader;
+  final SignedPhotoUrlCache? signedUrlCache;
+  final Widget Function(
+    BuildContext context,
+    String signedUrl,
+    VoidCallback onImageError,
+  )? privateImageBuilder;
+
+  @override
+  State<_PrivateCloudinaryImage> createState() =>
+      _PrivateCloudinaryImageState();
+}
+
+class _PrivateCloudinaryImageState extends State<_PrivateCloudinaryImage> {
+  String? _resolvedUrl;
+  File? _cachedFile;
+  bool _isLoading = true;
+  bool _hasError = false;
+  bool _retriedAfterError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSignedUrl(forceRefresh: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PrivateCloudinaryImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scanId != widget.scanId ||
+        oldWidget.cloudImageUrl != widget.cloudImageUrl ||
+        oldWidget.userId != widget.userId) {
+      _retriedAfterError = false;
+      _cachedFile = null;
+      _loadSignedUrl(forceRefresh: false);
+    }
+  }
+
+  ProviderContainer? _maybeContainer() {
+    try {
+      return ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _resolveUserId() {
+    final explicit = widget.userId?.trim();
+    if (explicit != null && explicit.isNotEmpty) {
+      return explicit;
+    }
+    final container = _maybeContainer();
+    if (container != null) {
+      return container.read(currentUserIdProvider);
+    }
+    return 'user-local';
+  }
+
+  SignedPhotoUrlCache _resolveCache() {
+    if (widget.signedUrlCache != null) {
+      return widget.signedUrlCache!;
+    }
+    final container = _maybeContainer();
+    if (container != null) {
+      return container.read(signedPhotoUrlCacheProvider);
+    }
+    return SignedPhotoUrlCache.instance;
+  }
+
+  Future<ScanImageUrlResult> _fetchSignedUrl() {
+    if (widget.signedUrlLoader != null) {
+      return widget.signedUrlLoader!(widget.scanId);
+    }
+    final container = ProviderScope.containerOf(context, listen: false);
+    return container.read(scanApiSourceProvider).getScanImageUrl(widget.scanId);
+  }
+
+  Future<void> _loadSignedUrl({required bool forceRefresh}) async {
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
+
+    if (!forceRefresh) {
+      final cachedFile = await PersistentImageCache.instance.getCachedFile(
+        widget.cloudImageUrl,
+      );
+      if (!mounted) return;
+      if (cachedFile != null) {
+        setState(() {
+          _cachedFile = cachedFile;
+          _isLoading = false;
+          _hasError = false;
+        });
+        return;
+      }
+    }
+
+    final userId = _resolveUserId();
+    final cache = _resolveCache();
+
+    try {
+      final result = await cache.getOrFetch(
+        userId: userId,
+        scanId: widget.scanId,
+        fetcher: _fetchSignedUrl,
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted) return;
+      if (result.imageUrl.trim().isEmpty) {
+        setState(() {
+          _isLoading = false;
+          _hasError = true;
+        });
+        return;
+      }
+      setState(() {
+        _resolvedUrl = result.imageUrl.trim();
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
+  }
+
+  void _handleImageLoadError() {
+    if (_retriedAfterError) {
+      if (!mounted) return;
+      setState(() {
+        _hasError = true;
+      });
+      return;
+    }
+
+    _retriedAfterError = true;
+    final userId = _resolveUserId();
+    _resolveCache().invalidate(userId, widget.scanId);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadSignedUrl(forceRefresh: true);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: const Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+
+    if (_cachedFile != null) {
+      return Image.file(
+        _cachedFile!,
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        errorBuilder: (context, error, stackTrace) {
+          unawaited(PersistentImageCache.instance.evict(widget.cloudImageUrl));
+          return widget.fallback;
+        },
+      );
+    }
+
+    final url = _resolvedUrl;
+    if (_hasError || url == null || url.isEmpty) {
+      return widget.fallback;
+    }
+
+    if (widget.privateImageBuilder != null) {
+      return widget.privateImageBuilder!(
+        context,
+        url,
+        _handleImageLoadError,
+      );
+    }
+
+    return CachedNetworkImageView(
+      imageUrl: url,
+      cacheKeyUrl: widget.cloudImageUrl,
+      width: widget.width,
+      height: widget.height,
+      fit: widget.fit,
+      fallbackBuilder: (_) => widget.fallback,
+    );
   }
 }

@@ -139,7 +139,8 @@ void main() {
 
     expect(find.text('Tomat Uji'), findsOneWidget);
     expect(find.text('Total Tanaman'), findsOneWidget);
-    expect(find.text('1'), findsNWidgets(2));
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('0'), findsNWidgets(2));
   });
 
   testWidgets('menampilkan empty state saat tidak ada tanaman', (tester) async {
@@ -151,6 +152,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Belum ada data tanaman'), findsOneWidget);
+    expect(find.text('Total Pemeriksaan'), findsNothing);
     expect(find.text('0'), findsNWidgets(3));
   });
 
@@ -264,6 +266,7 @@ void main() {
 
     expect(find.text('Tanamanku'), findsAtLeastNWidgets(1));
     expect(find.text('Tomat Baru'), findsOneWidget);
-    expect(find.text('1'), findsNWidgets(2));
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('0'), findsNWidgets(2));
   });
 }

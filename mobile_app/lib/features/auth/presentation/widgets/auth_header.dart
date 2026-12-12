@@ -8,25 +8,31 @@ class AuthHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Column(
       children: [
         Container(
           width: 128,
           height: 128,
           padding: const EdgeInsets.all(18),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Color(0xFFE7F2E4),
+            color: isDark
+                ? colorScheme.primary.withValues(alpha: 0.16)
+                : const Color(0xFFE7F2E4),
           ),
           child: Image.asset(
             'assets/images/splash/leafittome_logo.png',
             fit: BoxFit.contain,
             filterQuality: FilterQuality.high,
             errorBuilder: (context, error, stackTrace) {
-              return const Icon(
+              return Icon(
                 Icons.eco_rounded,
                 size: 72,
-                color: Color(0xFF1F7338),
+                color: colorScheme.primary,
               );
             },
           ),
@@ -35,8 +41,8 @@ class AuthHeader extends StatelessWidget {
         Text(
           title,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Color(0xFF0D3D29),
+          style: TextStyle(
+            color: colorScheme.onSurface,
             fontSize: 25,
             fontWeight: FontWeight.w700,
           ),
@@ -45,8 +51,8 @@ class AuthHeader extends StatelessWidget {
         Text(
           subtitle,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Color(0xFF597361),
+          style: TextStyle(
+            color: colorScheme.onSurfaceVariant,
             fontSize: 13,
             height: 1.5,
           ),
