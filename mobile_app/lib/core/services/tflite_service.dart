@@ -64,9 +64,9 @@ class TfliteService {
 
   static const int _inputSize = 224;
 
-  /// Sakelar pengaman rollback: jika diatur false, sistem langsung
-  /// menggunakan model penyakit tanpa melewati validator Stage 1.
-  static const bool enableValidationStage = false;
+  /// Sakelar pengaman rollback: jika diatur true, sistem menjalankan
+  /// validator daun tomat Stage 1 sebelum klasifikasi penyakit Stage 2.
+  static const bool enableValidationStage = true;
 
   /// Ambang batas terkalibrasi untuk penerimaan daun tomat pada Stage 1.
   /// Berdasarkan optimasi cost-sensitive (w_FA = 3.5, w_FR = 1.0).
@@ -74,6 +74,10 @@ class TfliteService {
 
   /// Ambang batas keyakinan minimal untuk klasifikasi penyakit Stage 2.
   static const double confidenceThreshold = 0.60;
+
+  /// Ambang batas minimal varians Laplacian (pada citra grayscale 224x224)
+  /// untuk mendeteksi foto yang terlalu buram atau gambar polos tanpa detail.
+  static const double minLaplacianVariance = 25.0;
 
   Interpreter? _interpreter;
   Interpreter? _validatorInterpreter;
@@ -188,11 +192,48 @@ class TfliteService {
               .where((line) => line.isNotEmpty)
               .toList();
 
+          final valInputTensor = loadedValidatorInterpreter.getInputTensor(0);
+          final valOutputTensor = loadedValidatorInterpreter.getOutputTensor(0);
+          final valInputShape = valInputTensor.shape;
+          final valOutputShape = valOutputTensor.shape;
+
+          if (valInputTensor.type != TensorType.float32 ||
+              valOutputTensor.type != TensorType.float32) {
+            throw Exception(
+              'Tipe tensor validator (${valInputTensor.type} -> '
+              '${valOutputTensor.type}) tidak didukung.',
+            );
+          }
+
+          if (valInputShape.length != 4 ||
+              valInputShape[0] != 1 ||
+              valInputShape[1] != _inputSize ||
+              valInputShape[2] != _inputSize ||
+              valInputShape[3] != 3) {
+            throw Exception(
+              'Bentuk input validator diharapkan [1, 224, 224, 3], '
+              'tetapi didapat $valInputShape.',
+            );
+          }
+
+          if (valOutputShape.length != 2 ||
+              valOutputShape[0] != 1 ||
+              valOutputShape[1] < 2 ||
+              validatorLabels.length != valOutputShape[1]) {
+            throw Exception(
+              'Bentuk output validator ($valOutputShape) tidak sesuai '
+              'dengan jumlah label (${validatorLabels.length}).',
+            );
+          }
+
           if (kDebugMode) {
             debugPrint('=== Validator Stage 1 berhasil dimuat ===');
             debugPrint('Validator labels: $validatorLabels');
           }
         } catch (e) {
+          loadedValidatorInterpreter?.close();
+          loadedValidatorInterpreter = null;
+          validatorLabels = [];
           if (kDebugMode) {
             debugPrint('Peringatan: Gagal memuat model validator Stage 1: $e');
             debugPrint('Sistem akan berjalan dengan mode fallback (Stage 2 saja).');
@@ -274,13 +315,16 @@ class TfliteService {
       );
     }
 
+    // --- STAGE 0: PEMERIKSAAN KUALITAS CITRA (BLUR / POLOS) ---
+    validateImageQuality(orientedImage);
+
     double leafScore = 1.0;
 
     // --- STAGE 1: TOMATO LEAF VALIDATOR ---
     // Preprocessing Stage 1: Letterbox Padding to Square (menjaga aspect ratio untuk validasi morfologi daun)
     if (enableValidationStage && _validatorInterpreter != null) {
-      final letterboxedImage = _letterboxResize(orientedImage);
-      final validatorInputTensor = _buildInputTensor(letterboxedImage);
+      final letterboxedImage = letterboxResize(orientedImage);
+      final validatorInputTensor = buildInputTensor(letterboxedImage);
 
       final validatorOutputShape =
           _validatorInterpreter!.getOutputTensor(0).shape;
@@ -298,34 +342,16 @@ class TfliteService {
         debugPrint('Skor validasi: $valScores');
       }
 
-      // Output index 1 adalah tomato_leaf, index 0 adalah invalid_non_leaf
-      if (numValidatorClasses >= 2) {
-        leafScore = valScores[1];
-        final nonLeafScore = valScores[0];
-
-        if (leafScore < leafValidationThreshold || nonLeafScore >= 0.50) {
-          if (kDebugMode) {
-            debugPrint(
-              'Stage 1 REJECTED: leafScore=$leafScore < $leafValidationThreshold (nonLeafScore=$nonLeafScore)',
-            );
-          }
-          throw const InvalidPlantImageException(
-            'Gambar tidak terdeteksi sebagai daun tomat. '
-            'Silakan ambil atau pilih foto daun tomat yang jelas.',
-          );
-        }
-      }
+      leafScore = evaluateValidatorScores(
+        valScores,
+        validatorLabels: _validatorLabels,
+      );
     }
 
     // --- STAGE 2: DISEASE CLASSIFIER ---
     // Preprocessing Stage 2: Direct Bilinear Resize (sesuai format pelatihan model penyakit asli di PlantVillage)
-    final directResizedImage = img.copyResize(
-      orientedImage,
-      width: _inputSize,
-      height: _inputSize,
-      interpolation: img.Interpolation.linear,
-    );
-    final diseaseInputTensor = _buildInputTensor(directResizedImage);
+    final directResizedImage = directResize(orientedImage);
+    final diseaseInputTensor = buildInputTensor(directResizedImage);
 
     final interpreter = _interpreter!;
     final outputShape = interpreter.getOutputTensor(0).shape;
@@ -338,7 +364,131 @@ class TfliteService {
     interpreter.run(diseaseInputTensor, outputTensor);
 
     final scores = outputTensor[0];
+    final result = evaluateDiseaseScores(
+      scores,
+      labels: _labels,
+      leafConfidence: leafScore,
+    );
 
+    if (kDebugMode) {
+      debugPrint('=== Prediksi LeafItToMe (Stage 2) ===');
+      debugPrint(
+        'Leaf Confidence (Stage 1): ${(leafScore * 100).toStringAsFixed(2)}%',
+      );
+      debugPrint('Skor mentah output: $scores');
+      debugPrint('Semua skor: ${result.allScores}');
+      debugPrint('Label asli: ${result.label}');
+      debugPrint('Nama tampilan: ${result.displayLabel}');
+      debugPrint(
+        'Confidence: ${result.confidencePercentage.toStringAsFixed(2)}%',
+      );
+    }
+
+    return result;
+  }
+
+  /// Menghitung varians Laplacian pada citra 224x224 grayscale untuk mendeteksi
+  /// foto yang terlalu buram atau citra datar tanpa detail tekstur.
+  @visibleForTesting
+  static double computeLaplacianVariance(img.Image image) {
+    final resized = directResize(image);
+    final gray = List<double>.generate(_inputSize * _inputSize, (idx) {
+      final x = idx % _inputSize;
+      final y = idx ~/ _inputSize;
+      final p = resized.getPixel(x, y);
+      return 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
+    });
+
+    double sum = 0.0;
+    double sumSq = 0.0;
+    const count = (_inputSize - 2) * (_inputSize - 2);
+
+    for (var y = 1; y < _inputSize - 1; y++) {
+      for (var x = 1; x < _inputSize - 1; x++) {
+        final center = gray[y * _inputSize + x];
+        final lap = gray[(y - 1) * _inputSize + x] +
+            gray[(y + 1) * _inputSize + x] +
+            gray[y * _inputSize + (x - 1)] +
+            gray[y * _inputSize + (x + 1)] -
+            4.0 * center;
+        sum += lap;
+        sumSq += lap * lap;
+      }
+    }
+
+    final mean = sum / count;
+    return (sumSq / count) - (mean * mean);
+  }
+
+  /// Memastikan gambar tidak terlalu buram atau polos sebelum masuk ke model.
+  @visibleForTesting
+  static void validateImageQuality(img.Image image) {
+    final laplacianVariance = computeLaplacianVariance(image);
+    if (kDebugMode) {
+      debugPrint(
+        '=== Stage 0: Image Quality === (laplacianVariance=${laplacianVariance.toStringAsFixed(2)})',
+      );
+    }
+    if (!laplacianVariance.isFinite ||
+        laplacianVariance < minLaplacianVariance) {
+      throw const InvalidPlantImageException(
+        'Foto terlalu buram atau tidak memiliki detail yang cukup. '
+        'Silakan ambil ulang foto daun tomat yang fokus dan jelas.',
+      );
+    }
+  }
+
+  /// Mengevaluasi skor probabilitas validator Stage 1 dan mengembalikan skor `tomato_leaf`.
+  @visibleForTesting
+  static double evaluateValidatorScores(
+    List<double> valScores, {
+    List<String> validatorLabels = const ['invalid_non_leaf', 'tomato_leaf'],
+  }) {
+    if (valScores.length < 2 || valScores.any((s) => !s.isFinite)) {
+      throw Exception('Output validator Stage 1 tidak valid.');
+    }
+
+    if (valScores.any((s) => s < 0.0 || s > 1.0)) {
+      throw Exception(
+        'Output validator Stage 1 berada di luar rentang probabilitas 0–1.',
+      );
+    }
+
+    final totalProbability = valScores.fold<double>(0.0, (sum, s) => sum + s);
+    if (totalProbability < 0.98 || totalProbability > 1.02) {
+      throw Exception(
+        'Output validator Stage 1 tidak menyerupai distribusi softmax '
+        '(jumlah skor: $totalProbability).',
+      );
+    }
+
+    final leafIdx = validatorLabels.indexOf('tomato_leaf');
+    final resolvedLeafIndex =
+        (leafIdx >= 0 && leafIdx < valScores.length) ? leafIdx : 1;
+    final leafScore = valScores[resolvedLeafIndex];
+
+    if (leafScore < leafValidationThreshold) {
+      if (kDebugMode) {
+        debugPrint(
+          'Stage 1 REJECTED: leafScore=$leafScore < $leafValidationThreshold',
+        );
+      }
+      throw const InvalidPlantImageException(
+        'Gambar tidak terdeteksi sebagai daun tomat. '
+        'Silakan ambil atau pilih foto daun tomat yang jelas.',
+      );
+    }
+
+    return leafScore;
+  }
+
+  /// Mengevaluasi skor probabilitas model penyakit Stage 2.
+  @visibleForTesting
+  static PredictionResult evaluateDiseaseScores(
+    List<double> scores, {
+    required List<String> labels,
+    double? leafConfidence,
+  }) {
     if (scores.isEmpty || scores.any((score) => !score.isFinite)) {
       throw Exception(
         'Model menghasilkan skor prediksi yang tidak valid.',
@@ -352,7 +502,7 @@ class TfliteService {
       );
     }
 
-    if (scores.length != _labels.length) {
+    if (scores.length != labels.length) {
       throw Exception(
         'Jumlah skor prediksi tidak sesuai dengan jumlah label.',
       );
@@ -372,35 +522,14 @@ class TfliteService {
 
     var bestIndex = 0;
     var maxScore = scores[0];
-
     final allScores = <String, double>{};
 
     for (var i = 0; i < scores.length; i++) {
-      allScores[_labels[i]] = scores[i];
-
+      allScores[labels[i]] = scores[i];
       if (scores[i] > maxScore) {
         maxScore = scores[i];
         bestIndex = i;
       }
-    }
-
-    if (kDebugMode) {
-      debugPrint('=== Prediksi LeafItToMe (Stage 2) ===');
-      debugPrint('Leaf Confidence (Stage 1): ${(leafScore * 100).toStringAsFixed(2)}%');
-      debugPrint('Skor mentah output: $scores');
-      debugPrint('Semua skor: $allScores');
-      debugPrint('Label asli: ${_labels[bestIndex]}');
-      debugPrint(
-        'Nama tampilan: '
-        '${PredictionResult(
-          label: _labels[bestIndex],
-          confidence: maxScore,
-          allScores: allScores,
-        ).displayLabel}',
-      );
-      debugPrint(
-        'Confidence: ${(maxScore * 100).toStringAsFixed(2)}%',
-      );
     }
 
     if (maxScore < confidenceThreshold) {
@@ -411,15 +540,27 @@ class TfliteService {
     }
 
     return PredictionResult(
-      label: _labels[bestIndex],
+      label: labels[bestIndex],
       confidence: maxScore,
       allScores: allScores,
-      leafConfidence: leafScore,
+      leafConfidence: leafConfidence,
+    );
+  }
+
+  /// Direct bilinear resize ke 224x224 (untuk Stage 2 & metrik kualitas).
+  @visibleForTesting
+  static img.Image directResize(img.Image source) {
+    return img.copyResize(
+      source,
+      width: _inputSize,
+      height: _inputSize,
+      interpolation: img.Interpolation.linear,
     );
   }
 
   /// Letterbox resize: menjaga aspect ratio asli dan memberi padding abu-abu netral (128, 128, 128)
-  img.Image _letterboxResize(img.Image source) {
+  @visibleForTesting
+  static img.Image letterboxResize(img.Image source) {
     final srcW = source.width;
     final srcH = source.height;
 
@@ -457,7 +598,8 @@ class TfliteService {
   }
 
   /// Membentuk tensor RGB float32 dengan bentuk [1, 224, 224, 3].
-  List<List<List<List<double>>>> _buildInputTensor(img.Image image) {
+  @visibleForTesting
+  static List<List<List<List<double>>>> buildInputTensor(img.Image image) {
     return [
       List.generate(_inputSize, (y) {
         return List.generate(_inputSize, (x) {
