@@ -252,7 +252,7 @@ void main() {
       () => TfliteService.instance.predictImageBytes(Uint8List(0)),
       throwsA(isA<Exception>()),
     );
-    expect(TfliteService.enableValidationStage, isFalse);
+    expect(TfliteService.enableValidationStage, isTrue);
     expect(TfliteService.confidenceThreshold, 0.60);
     expect(
       TfliteService.normalizationMode,
