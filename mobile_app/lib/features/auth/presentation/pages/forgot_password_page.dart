@@ -1,9 +1,13 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/utils/auth_error_mapper.dart';
 import '../../../../core/widgets/app_content_layout.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../data/repositories/user_repository.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
   const ForgotPasswordPage({super.key});
@@ -54,15 +58,37 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       _isLoading = true;
     });
 
-    // Simulasi pengiriman email untuk tahap UI.
-    await Future<void>.delayed(const Duration(seconds: 1));
+    // Kirim tautan reset lewat Firebase Auth; bila Firebase tidak tersedia
+    // (test/demo), alur UI tetap berjalan dengan simulasi.
+    String? errorMessage;
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        await UserRepository().sendPasswordResetEmail(
+          _emailController.text.trim(),
+        );
+      } else {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    } catch (e) {
+      errorMessage = AuthErrorMapper.message(
+        e,
+        action: AuthAction.resetPassword,
+      );
+      debugPrint('Reset password gagal: $e');
+    }
 
     if (!mounted) return;
 
     setState(() {
       _isLoading = false;
-      _emailSent = true;
+      if (errorMessage == null) {
+        _emailSent = true;
+      }
     });
+
+    if (errorMessage != null) {
+      AppFeedback.showError(context, errorMessage);
+    }
   }
 
   void _backToLogin() {
@@ -71,8 +97,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFBFCF9),
+      backgroundColor: theme.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: AppContentLayout(
@@ -93,25 +122,25 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 ),
                 const SizedBox(height: 28),
 
-                const Text(
+                Text(
                   'Lupa kata sandi?',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Color(0xFF124B35),
+                    color: colorScheme.onSurface,
                     fontSize: 25,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 12),
 
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Text(
                     'Masukkan email yang terdaftar. Kami akan '
                     'mengirimkan tautan untuk mengatur ulang kata sandimu.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Color(0xFF718478),
+                      color: colorScheme.onSurfaceVariant,
                       fontSize: 13,
                       height: 1.5,
                     ),
@@ -129,16 +158,17 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   }
 
   Widget _buildTopBar() {
+    final colorScheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         InkWell(
           onTap: _backToLogin,
           borderRadius: BorderRadius.circular(20),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             child: Icon(
               Icons.arrow_back_ios_new_rounded,
-              color: Color(0xFF1F3826),
+              color: colorScheme.onSurface,
               size: 20,
             ),
           ),

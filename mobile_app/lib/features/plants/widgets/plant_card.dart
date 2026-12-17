@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/plant.dart';
+import 'plant_image.dart';
 
 class PlantCard extends StatelessWidget {
   final Plant plant;
@@ -21,20 +22,35 @@ class PlantCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final bool isHealthy = plant.status.toLowerCase() == 'sehat';
+    final healthyBadgeBg =
+        isDark ? const Color(0xFF193221) : const Color(0xFFE8F5E9);
+    final healthyBadgeBorder =
+        isDark ? const Color(0xFF2D593A) : const Color(0xFFC8E6C9);
+    final healthyColor =
+        isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32);
+    final attentionBadgeBg =
+        isDark ? const Color(0xFF332512) : const Color(0xFFFFF3E0);
+    final attentionBadgeBorder =
+        isDark ? const Color(0xFF664B22) : const Color(0xFFFFE0B2);
+    final attentionColor =
+        isDark ? const Color(0xFFFFB74D) : const Color(0xFFED6C02);
 
     return Container(
       margin: margin,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colorScheme.outlineVariant),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -51,23 +67,24 @@ class PlantCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 alignment: Alignment.center,
-
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: isHealthy
-                      ? const Color(0xFFE8F5E9)
-                      : const Color(0xFFFFF3E0),
+                  color: isHealthy ? healthyBadgeBg : attentionBadgeBg,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isHealthy
-                        ? const Color(0xFFC8E6C9)
-                        : const Color(0xFFFFE0B2),
-                    width: 1,
+                    color:
+                        isHealthy ? healthyBadgeBorder : attentionBadgeBorder,
+                    width: 1.2,
                   ),
                 ),
-                child: Icon(
-                  Icons.eco,
-                  color: isHealthy ? primaryGreen : const Color(0xFFED6C02),
-                  size: 26,
+                child: buildPlantPhotoOrFallback(
+                  imagePath: plant.imagePath,
+                  size: 48,
+                  fallback: Icon(
+                    Icons.eco_rounded,
+                    color: isHealthy ? healthyColor : attentionColor,
+                    size: 26,
+                  ),
                 ),
               ),
               const SizedBox(width: 14),
@@ -78,54 +95,69 @@ class PlantCard extends StatelessWidget {
                   children: [
                     Text(
                       plant.name,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: darkGreen,
+                        color: colorScheme.onSurface,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      plant.id,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: secondaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    // Badge Chip Status
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isHealthy
-                            ? const Color(0xFFE8F5E9)
-                            : const Color(0xFFFFF3E0),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        plant.status,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: isHealthy
-                              ? const Color(0xFF2E7D32)
-                              : const Color(0xFFED6C02),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        // Badge Chip Status dengan indikator dot
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                isHealthy ? healthyBadgeBg : attentionBadgeBg,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: isHealthy
+                                  ? healthyBadgeBorder
+                                  : attentionBadgeBorder,
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color:
+                                      isHealthy ? healthyColor : attentionColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                plant.status,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      isHealthy ? healthyColor : attentionColor,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          const Divider(height: 1, color: borderColor),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: colorScheme.outlineVariant),
+          const SizedBox(height: 10),
           // ── BARIS BAWAH: Tanggal Pemeriksaan + Tombol 'Lihat Detail ›' ──
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -135,19 +167,22 @@ class PlantCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Pemeriksaan terakhir',
-                      style: TextStyle(fontSize: 11, color: secondaryText),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       plant.lastInspectionDate,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: darkGreen,
+                        color: colorScheme.onSurface,
                       ),
                     ),
                   ],
@@ -157,8 +192,8 @@ class PlantCard extends StatelessWidget {
               OutlinedButton(
                 onPressed: onTapDetail,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF2F7D4A),
-                  side: const BorderSide(color: Color(0xFF2F7D4A), width: 1),
+                  foregroundColor: colorScheme.primary,
+                  side: BorderSide(color: colorScheme.primary, width: 1),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
                   ),
@@ -177,7 +212,7 @@ class PlantCard extends StatelessWidget {
                       ),
                     ),
                     SizedBox(width: 4),
-                    Icon(Icons.chevron_right, size: 16),
+                    Icon(Icons.chevron_right_rounded, size: 16),
                   ],
                 ),
               ),

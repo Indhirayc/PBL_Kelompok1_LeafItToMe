@@ -1,124 +1,303 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/providers/database_providers.dart';
+import '../../../../core/providers/network_providers.dart';
+import '../../../../core/sync/sync_manager.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../history/widgets/history_page_header.dart';
+import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_detail_app_bar.dart';
+import '../../history/data/history_data.dart';
+import '../../history/widgets/scanned_leaf_image.dart';
 import '../data/sync_data.dart';
 
-class SyncStatusPage extends StatefulWidget {
-  const SyncStatusPage({super.key});
+class SyncStatusPage extends ConsumerStatefulWidget {
+  const SyncStatusPage({super.key, this.plant});
+
+  final HistoryPlant? plant;
 
   @override
-  State<SyncStatusPage> createState() => _SyncStatusPageState();
+  ConsumerState<SyncStatusPage> createState() => _SyncStatusPageState();
 }
 
-class _SyncStatusPageState extends State<SyncStatusPage> {
-  static const Color _background = Color(0xFFF8FAF5);
-  static const Color _darkGreen = Color(0xFF183E2D);
-  static const Color _secondaryText = Color(0xFF75857B);
-  static const Color _border = Color(0xFFE3EAE4);
-  static const Color _primaryGreen = Color(0xFF2F7D4A);
-  static const Color _accentGreen = Color(0xFFE8F5E9);
+class _SyncStatusPageState extends ConsumerState<SyncStatusPage> {
   static const Color _avatarGreen = Color(0xFFDCEFD9);
-  static const Color _offlineBg = Color(0xFFFBE9E7);
-  static const Color _offlineIconBg = Color(0xFFF6D5D1);
-  static const Color _offlineRed = Color(0xFFD32F2F);
 
-  bool _offlineMode = true;
-  bool _simulateFailure = false;
+  bool _isLoading = true;
+  bool _isSyncing = false;
+  String? _loadError;
+  String _userId = 'user-local';
+  List<SyncItem> _items = const [];
+  SyncBatchResult? _lastSyncResult;
+  bool _isOnline = true;
+  bool _isServerConfigured = false;
+  int _pendingQueueCount = 0;
+  int _quarantinedCount = 0;
+  Map<String, dynamic>? _lastSummary;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnsyncedItems();
+  }
+
+  Future<void> _loadUnsyncedItems() async {
+    try {
+      final userId = ref.read(currentUserIdProvider);
+      final unsynced = await ref
+          .read(scanRepositoryProvider)
+          .getUnsyncedScans(userId);
+      final serverConfigured = ref.read(apiConfigProvider).isConfigured;
+      if (!mounted) return;
+
+      setState(() {
+        _userId = userId;
+        _isServerConfigured = serverConfigured;
+        _pendingQueueCount = unsynced.length;
+        _items = unsynced.map((scan) {
+          final plant = scan.plantId == null
+              ? null
+              : HistoryData.plantById(scan.plantId!, userId: userId);
+          return SyncItem(
+            id: scan.id,
+            plantName:
+                scan.plantName ??
+                plant?.name ??
+                'Tanaman Tomat',
+            diseaseName: scan.diseaseName,
+            date: scan.scannedAt,
+            localImagePath: scan.localImagePath,
+            cloudImageUrl: scan.cloudImageUrl,
+          );
+        }).toList();
+        _loadError = null;
+        _isLoading = false;
+      });
+
+      await _loadExtraStatusMetrics(userId, unsynced.length);
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Gagal memuat scan yang menunggu sinkronisasi: $error\n$stackTrace',
+      );
+      if (mounted) {
+        setState(() {
+          _loadError = 'Data sinkronisasi belum dapat dimuat.';
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadExtraStatusMetrics(String userId, int unsyncedLen) async {
+    var isOnline = true;
+    try {
+      isOnline = await ref
+          .read(networkInfoProvider)
+          .isConnected
+          .timeout(const Duration(milliseconds: 200));
+    } catch (_) {}
+
+    var pendingQueueCount = unsyncedLen;
+    var quarantinedCount = 0;
+    Map<String, dynamic>? lastSummary;
+    try {
+      final db = ref.read(databaseProvider);
+      final queueRows = await db
+          .getPendingQueueForUser(userId)
+          .timeout(const Duration(milliseconds: 200));
+      pendingQueueCount = queueRows.length > unsyncedLen
+          ? queueRows.length
+          : unsyncedLen;
+      quarantinedCount = (await db.getQuarantinedQueue()).length;
+      lastSummary = await db.getSyncSummary(userId);
+    } catch (_) {}
+
+    if (!mounted) return;
+    setState(() {
+      _isOnline = isOnline;
+      _pendingQueueCount = pendingQueueCount;
+      _quarantinedCount = quarantinedCount;
+      _lastSummary = lastSummary;
+    });
+  }
+
+  Future<void> _syncPendingScans() async {
+    if (_isSyncing) return;
+    final pendingIds = _items.map((item) => item.id).toList();
+    setState(() {
+      _isSyncing = true;
+      _lastSyncResult = null;
+    });
+
+    SyncBatchResult result;
+    try {
+      result = await ref.read(scanRepositoryProvider).triggerSync(_userId);
+    } catch (error, stackTrace) {
+      debugPrint('Sinkronisasi manual gagal: $error\n$stackTrace');
+      result = SyncBatchResult.failed(pendingIds, error);
+    }
+
+    HistoryData.markScansSynced(userId: _userId, scanIds: result.syncedIds);
+    if (result.pulledCount > 0 ||
+        result.syncedIds.isNotEmpty ||
+        result.conflictCount > 0) {
+      await HistoryData.loadPersistedRecords(
+        userId: _userId,
+        scanRepository: ref.read(scanRepositoryProvider),
+        plantRepository: ref.read(plantRepositoryProvider),
+      );
+      ref.read(syncRevisionProvider.notifier).bump();
+    }
+    if (!mounted) return;
+
+    await _loadUnsyncedItems();
+    if (!mounted) return;
+
+    setState(() {
+      _lastSyncResult = result;
+      _isSyncing = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final List<SyncItem> items = SyncData.items;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final List<SyncItem> items = _items;
 
     return Scaffold(
-      backgroundColor: _background,
-      body: SafeArea(
-        bottom: false,
-        child: AppContentLayout(
-          child: Column(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppDetailAppBar(
+        title: 'Sinkronisasi Data',
+        fallbackRoute: 'history',
+        fallbackExtra: widget.plant,
+      ),
+      body: AppContentLayout(
+        child: SafeArea(
+          top: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
-              const HistoryPageHeader(
-                title: 'Sinkronisasi Data',
-                subtitle: 'Kelola data pemeriksaan yang belum tersinkron.',
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  children: [
-                    _buildConnectionBanner(),
-                    const SizedBox(height: 16),
-                    _buildOfflineToggleCard(),
+                    _buildCloudInfoCard(),
                     const SizedBox(height: 14),
                     _buildPendingCard(items),
-                    const SizedBox(height: 14),
-                    _buildSimulateFailureCard(),
+                    if (_lastSyncResult != null) ...[
+                      const SizedBox(height: 14),
+                      _buildSyncResultCard(_lastSyncResult!),
+                    ],
+                    if (_isSyncing) ...[
+                      const SizedBox(height: 18),
+                      LinearProgressIndicator(
+                        color: colorScheme.primary,
+                        backgroundColor: colorScheme.outlineVariant,
+                      ),
+                      const SizedBox(height: 8),
+                      Center(
+                        child: Text(
+                          'Sinkronisasi sedang berlangsung...',
+                          style: TextStyle(
+                            color: colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     AppButton(
                       key: const Key('syncNowButton'),
-                      icon: Icons.sync_rounded,
-                      label: 'Sinkronkan Sekarang',
-                      onPressed: () => context.pushNamed(
-                        'sync-process',
-                        extra: _simulateFailure,
-                      ),
+                      label: _isSyncing
+                          ? 'Menyinkronkan...'
+                          : 'Sinkronkan Sekarang',
+                      onPressed:
+                          _isLoading ||
+                              _isSyncing ||
+                              _loadError != null ||
+                              (items.isEmpty &&
+                                  _pendingQueueCount == 0 &&
+                                  (_lastSyncResult?.photoPendingCount ?? 0) == 0)
+                          ? null
+                          : _syncPendingScans,
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+            ),
+          );
+        }
 
-  Widget _buildConnectionBanner() {
-    final bool offline = _offlineMode;
-    final Color background = offline ? _offlineBg : _accentGreen;
-    final Color iconBg = offline ? _offlineIconBg : _avatarGreen;
-    final Color iconColor = offline ? _offlineRed : _primaryGreen;
-    final String title = offline ? 'Anda Sedang Offline' : 'Anda Sudah Online';
-    final String subtitle = offline
-        ? 'Data pemeriksaan akan disinkronkan saat kembali online.'
-        : 'Data pemeriksaan siap disinkronkan ke penyimpanan cloud.';
+  Widget _buildCloudInfoCard() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
       decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
+        color: isDark ? const Color(0xFF17271D) : const Color(0xFFE8F5E9),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
-            child: Icon(
-              offline ? Icons.cloud_off_rounded : Icons.cloud_done_rounded,
-              color: iconColor,
-              size: 30,
-            ),
+          Row(
+            children: [
+              Icon(
+                Icons.cloud_upload_outlined,
+                color: colorScheme.primary,
+                size: 26,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Sinkronisasi Cloud',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           Text(
-            title,
+            'Data tersimpan di perangkat sampai berhasil dikirim.',
             style: TextStyle(
-              color: iconColor,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.4,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _buildStatusBadge(
+                icon: _isOnline ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                label: !_isOnline
+                    ? 'Offline'
+                    : (_isServerConfigured
+                          ? 'Server Terhubung'
+                          : 'Mode Lokal'),
+                color: _isOnline ? colorScheme.primary : colorScheme.error,
+              ),
+              _buildStatusBadge(
+                icon: Icons.schedule_rounded,
+                label: 'Terakhir: ${_formatLastSyncedAt()}',
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: _secondaryText,
-              fontSize: 13,
+            _buildSummaryLine(),
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 11,
               height: 1.4,
             ),
           ),
@@ -127,40 +306,31 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     );
   }
 
-  Widget _buildOfflineToggleCard() {
+  Widget _buildStatusBadge({
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: _cardDecoration(),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.wifi_off_rounded, color: _primaryGreen, size: 22),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Mode offline',
-                  style: TextStyle(
-                    color: _darkGreen,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Simulasi perangkat tanpa koneksi',
-                  style: TextStyle(color: _secondaryText, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          Transform.scale(
-            scale: 0.85,
-            child: Switch(
-              value: _offlineMode,
-              activeTrackColor: _primaryGreen,
-              onChanged: (value) => setState(() => _offlineMode = value),
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -168,25 +338,67 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     );
   }
 
+  String _formatLastSyncedAt() {
+    final raw =
+        _lastSyncResult?.syncedAt?.toIso8601String() ??
+        (_lastSummary?['last_synced_at'] as String?);
+    if (raw == null || raw.isEmpty) return 'Belum pernah';
+    final parsed = DateTime.tryParse(raw)?.toLocal();
+    if (parsed == null) return 'Belum pernah';
+    final hh = parsed.hour.toString().padLeft(2, '0');
+    final mm = parsed.minute.toString().padLeft(2, '0');
+    return '${formatSyncDate(parsed)} $hh:$mm';
+  }
+
+  String _buildSummaryLine() {
+    final pushed =
+        _lastSyncResult?.syncedCount ??
+        (_lastSummary?['pushed_count'] as num? ?? 0).toInt();
+    final pulled =
+        _lastSyncResult?.pulledCount ??
+        (_lastSummary?['pulled_count'] as num? ?? 0).toInt();
+    final failed =
+        _lastSyncResult?.failedCount ??
+        (_lastSummary?['failed_count'] as num? ?? 0).toInt();
+    final conflicts =
+        _lastSyncResult?.conflictCount ??
+        (_lastSummary?['conflict_count'] as num? ?? 0).toInt();
+    final photoDone =
+        _lastSyncResult?.photoUploadedCount ??
+        (_lastSummary?['photo_uploaded_count'] as num? ?? 0).toInt();
+    final photoPending =
+        _lastSyncResult?.photoPendingCount ??
+        (_lastSummary?['photo_pending_count'] as num? ?? 0).toInt();
+
+    return 'Dikirim: $pushed  •  Diterima: $pulled  •  Pending: $_pendingQueueCount  •  '
+        'Gagal: $failed  •  Konflik: $conflicts  •  Karantina: $_quarantinedCount\n'
+        'Foto: $photoDone diunggah, $photoPending tertunda';
+  }
+
   Widget _buildPendingCard(List<SyncItem> items) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: _cardDecoration(),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.sync_rounded, color: _primaryGreen, size: 20),
+              Icon(Icons.sync_rounded, color: colorScheme.primary, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   '${items.length} data belum disinkronkan',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _darkGreen,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
@@ -195,26 +407,62 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
             ],
           ),
           const SizedBox(height: 16),
-          for (int i = 0; i < items.length; i++) ...[
-            _buildPendingItem(items[i]),
-            if (i != items.length - 1) const SizedBox(height: 16),
-          ],
+          if (_isLoading)
+            const Center(child: CircularProgressIndicator())
+          else if (_loadError != null)
+            Text(
+              _loadError!,
+              style: TextStyle(color: colorScheme.error, fontSize: 13),
+            )
+          else if (items.isEmpty)
+            Text(
+              'Tidak ada data yang menunggu sinkronisasi.',
+              style: TextStyle(
+                color: colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            )
+          else
+            for (int i = 0; i < items.length; i++) ...[
+              _buildPendingItem(items[i]),
+              if (i != items.length - 1) const SizedBox(height: 16),
+            ],
         ],
       ),
     );
   }
 
   Widget _buildPendingItem(SyncItem item) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return Row(
       children: [
         Container(
           width: 42,
           height: 42,
-          decoration: const BoxDecoration(
-            color: _avatarGreen,
-            shape: BoxShape.circle,
+          decoration: BoxDecoration(
+            color: isDark
+                ? colorScheme.primary.withValues(alpha: 0.2)
+                : _avatarGreen,
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(Icons.eco_rounded, color: _primaryGreen, size: 22),
+          child: ScannedLeafImage(
+            scanId: item.id,
+            userId: _userId,
+            localPath: item.localImagePath,
+            cloudImageUrl: item.cloudImageUrl,
+            width: 42,
+            height: 42,
+            borderRadius: BorderRadius.circular(12),
+            isHealthy: item.diseaseName.toLowerCase().contains('healthy') ||
+                item.diseaseName.toLowerCase().contains('sehat'),
+            fallbackWidget: Icon(
+              Icons.eco_rounded,
+              color: colorScheme.primary,
+              size: 22,
+            ),
+          ),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -223,8 +471,8 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
             children: [
               Text(
                 item.plantName,
-                style: const TextStyle(
-                  color: _darkGreen,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                 ),
@@ -232,7 +480,10 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
               const SizedBox(height: 2),
               Text(
                 '${item.diseaseName}  •  ${formatSyncDate(item.date)}',
-                style: const TextStyle(color: _secondaryText, fontSize: 12),
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),
@@ -241,56 +492,100 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     );
   }
 
-  Widget _buildSimulateFailureCard() {
+  Widget _buildSyncResultCard(SyncBatchResult result) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final hasFailures = result.hasFailures;
+    final background = hasFailures
+        ? (isDark ? const Color(0xFF2E1717) : const Color(0xFFFBE9E7))
+        : (isDark ? const Color(0xFF16291C) : const Color(0xFFE8F5E9));
+    final statusColor = hasFailures ? colorScheme.error : colorScheme.primary;
+    final title = hasFailures
+        ? result.syncedCount == 0
+              ? 'Sinkronisasi Gagal'
+              : 'Sinkronisasi Sebagian Berhasil'
+        : 'Sinkronisasi Berhasil';
+    final message = hasFailures
+        ? '${result.syncedCount} berhasil, ${result.failedCount} masih tertunda.'
+        : result.syncedCount == 0
+        ? 'Tidak ada data baru yang perlu disinkronkan.'
+        : '${result.syncedCount} data berhasil disinkronkan.';
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: _cardDecoration(),
-      child: Row(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.warning_amber_rounded,
-            color: _secondaryText,
-            size: 22,
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Simulasikan sinkronisasi gagal',
+          Row(
+            children: [
+              Icon(
+                hasFailures
+                    ? Icons.warning_amber_rounded
+                    : Icons.check_circle_outline_rounded,
+                color: statusColor,
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
                   style: TextStyle(
-                    color: _darkGreen,
+                    color: statusColor,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 2),
-                Text(
-                  'Untuk menguji tampilan kegagalan',
-                  style: TextStyle(color: _secondaryText, fontSize: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          if (hasFailures && result.errors.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Detail kegagalan',
+              style: TextStyle(
+                color: colorScheme.error,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 120),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final error in result.errors)
+                      SelectableText(
+                        error,
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11,
+                          height: 1.4,
+                        ),
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-          Transform.scale(
-            scale: 0.85,
-            child: Switch(
-              value: _simulateFailure,
-              activeTrackColor: _primaryGreen,
-              onChanged: (value) => setState(() => _simulateFailure = value),
-            ),
-          ),
+          ],
         ],
       ),
-    );
-  }
-
-  BoxDecoration _cardDecoration() {
-    return BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: _border),
     );
   }
 }

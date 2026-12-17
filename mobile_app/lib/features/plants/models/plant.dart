@@ -7,6 +7,8 @@ class Plant {
     required this.lastInspectionDate,
     required this.status,
     this.note,
+    this.userId = 'user-local',
+    this.imagePath,
   });
 
   final String id;
@@ -16,6 +18,8 @@ class Plant {
   final String lastInspectionDate;
   final String status;
   final String? note;
+  final String userId;
+  final String? imagePath;
 
   Plant copyWith({
     String? id,
@@ -25,6 +29,8 @@ class Plant {
     String? lastInspectionDate,
     String? status,
     String? note,
+    String? userId,
+    String? imagePath,
   }) {
     return Plant(
       id: id ?? this.id,
@@ -34,6 +40,8 @@ class Plant {
       lastInspectionDate: lastInspectionDate ?? this.lastInspectionDate,
       status: status ?? this.status,
       note: note ?? this.note,
+      userId: userId ?? this.userId,
+      imagePath: imagePath ?? this.imagePath,
     );
   }
 }

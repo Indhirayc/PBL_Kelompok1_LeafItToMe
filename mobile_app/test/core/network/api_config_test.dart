@@ -14,5 +14,29 @@ void main() {
         isTrue,
       );
     });
+
+    test('rejects non-HTTPS base URL in production mode while allowing local HTTP in dev', () {
+      expect(
+        const ApiConfig(
+          baseUrl: 'http://api.example.invalid/api',
+          requireHttpsOverride: true,
+        ).isAllowedForCurrentBuild,
+        isFalse,
+      );
+      expect(
+        const ApiConfig(
+          baseUrl: 'https://api.example.invalid/api',
+          requireHttpsOverride: true,
+        ).isAllowedForCurrentBuild,
+        isTrue,
+      );
+      expect(
+        const ApiConfig(
+          baseUrl: 'http://127.0.0.1:8080/api',
+          requireHttpsOverride: false,
+        ).isAllowedForCurrentBuild,
+        isTrue,
+      );
+    });
   });
 }

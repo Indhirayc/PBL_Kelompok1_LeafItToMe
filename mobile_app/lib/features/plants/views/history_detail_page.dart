@@ -1,23 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/providers/database_providers.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/marketplace_card.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+import '../../history/data/history_data.dart';
+import '../../history/widgets/scanned_leaf_image.dart';
 
 class HistoryRecord {
   const HistoryRecord({
+    this.scanId,
     required this.plantId,
     required this.plantName,
     required this.disease,
     required this.date,
-    required this.accuracy,
+    this.accuracy = '',
     this.plantVariety = 'Solanum lycopersicum',
     this.diseaseScientificName = 'Early Blight • Alternaria solani',
     this.note = 'Tidak ada catatan tambahan.',
+    this.userId = 'user-local',
+    this.photoAssetPath,
+    this.cloudImageUrl,
   });
 
+  final String? scanId;
   final String plantId;
   final String plantName;
   final String disease;
@@ -26,21 +36,15 @@ class HistoryRecord {
   final String plantVariety;
   final String diseaseScientificName;
   final String note;
+  final String userId;
+  final String? photoAssetPath;
+  final String? cloudImageUrl;
 }
 
-class HistoryDetailPage extends StatelessWidget {
+class HistoryDetailPage extends ConsumerWidget {
   const HistoryDetailPage({super.key, required this.record});
 
   final HistoryRecord record;
-
-  static const Color _backgroundColor = Color(0xFFFAFCF8);
-  static const Color _darkGreen = Color(0xFF193B28);
-  static const Color _primaryGreen = Color(0xFF2E7D45);
-  static const Color _lightGreen = Color(0xFFEAF6E7);
-  static const Color _secondaryText = Color(0xFF748079);
-  static const Color _borderColor = Color(0xFFE0E9E1);
-  static const Color _diseaseRed = Color(0xFFE94B3C);
-  static const Color _lightRed = Color(0xFFFFE8E4);
 
   bool get _isHealthy {
     final diseaseName = record.disease.toLowerCase();
@@ -74,22 +78,18 @@ class HistoryDetailPage extends StatelessWidget {
       return;
     }
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Tautan marketplace tidak dapat dibuka.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    AppFeedback.showWarning(context, 'Tautan marketplace tidak dapat dibuka.');
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: _backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         toolbarHeight: 56,
@@ -98,17 +98,17 @@ class HistoryDetailPage extends StatelessWidget {
           onPressed: () {
             context.pop();
           },
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
         ),
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           'Detail Riwayat',
           style: TextStyle(
-            color: _darkGreen,
+            color: colorScheme.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
@@ -120,7 +120,7 @@ class HistoryDetailPage extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
-              _PlantInformationCard(record: record),
+              _ScannedLeafPhotoCard(record: record, isHealthy: _isHealthy),
               const SizedBox(height: 12),
               _DetectionResultCard(record: record, isHealthy: _isHealthy),
               const SizedBox(height: 12),
@@ -137,6 +137,33 @@ class HistoryDetailPage extends StatelessWidget {
               if (record.note.isNotEmpty &&
                   record.note != 'Tidak ada catatan tambahan.')
                 _NoteCard(note: record.note),
+              if (record.scanId != null && record.scanId!.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  key: const Key('deleteScanHistoryButton'),
+                  onPressed: () => _showDeleteOptionsDialog(context, ref),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: colorScheme.error,
+                  ),
+                  label: Text(
+                    'Hapus Riwayat Scan',
+                    style: TextStyle(
+                      color: colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                    side: BorderSide(
+                      color: colorScheme.error.withValues(alpha: 0.5),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -144,108 +171,164 @@ class HistoryDetailPage extends StatelessWidget {
       bottomNavigationBar: const MainBottomNavigation(currentIndex: 2),
     );
   }
+
+  Future<void> _showDeleteOptionsDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final scanId = record.scanId?.trim();
+    if (scanId == null || scanId.isEmpty) return;
+
+    final theme = Theme.of(context);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus Riwayat Scan'),
+        content: const Text(
+          'Pilih cara penghapusan riwayat ini:\n\n'
+          '• Hapus Lokal: hanya menghapus dari perangkat ini. Data yang sudah tersinkron tetap aman di server dan dapat dipulihkan saat login ulang.\n'
+          '• Hapus Permanen: menghapus riwayat dari perangkat dan server.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            key: const Key('deleteLocalOnlyButton'),
+            onPressed: () => Navigator.of(dialogContext).pop('local'),
+            child: const Text('Hapus Lokal'),
+          ),
+          TextButton(
+            key: const Key('deletePermanentButton'),
+            onPressed: () => Navigator.of(dialogContext).pop('permanent'),
+            child: Text(
+              'Hapus Permanen',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+
+    final scanRepo = ref.read(scanRepositoryProvider);
+    if (choice == 'permanent') {
+      await scanRepo.deleteScanPermanently(scanId, userId: record.userId);
+    } else {
+      await scanRepo.deleteScanLocally(scanId, userId: record.userId);
+    }
+    HistoryData.removeRecord(scanId, userId: record.userId);
+    ref.read(syncRevisionProvider.notifier).bump();
+
+    if (!context.mounted) return;
+    AppFeedback.showSuccess(
+      context,
+      choice == 'permanent'
+          ? 'Riwayat scan dihapus permanen.'
+          : 'Riwayat scan dihapus dari perangkat ini.',
+    );
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      GoRouter.maybeOf(context)?.goNamed('history');
+    }
+  }
 }
 
-class _PlantInformationCard extends StatelessWidget {
-  const _PlantInformationCard({required this.record});
+class _ScannedLeafPhotoCard extends StatelessWidget {
+  const _ScannedLeafPhotoCard({
+    required this.record,
+    required this.isHealthy,
+  });
 
   final HistoryRecord record;
+  final bool isHealthy;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
-      padding: const EdgeInsets.all(14),
+      width: double.infinity,
+      height: 220,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: HistoryDetailPage._lightGreen,
-        borderRadius: BorderRadius.circular(20),
+        color: isDark ? colorScheme.surface : const Color(0xFFE8F0E9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
-      child: Row(
+      child: Stack(
         children: [
-          Container(
-            width: 70,
-            height: 70,
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: const Color(0xFFD7EFD4),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Image.asset(
-              'assets/images/tomato_plant.png',
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
-                return const Icon(
-                  Icons.eco_rounded,
-                  color: HistoryDetailPage._primaryGreen,
-                  size: 42,
-                );
-              },
+          Positioned.fill(
+            child: ScannedLeafImage(
+              scanId: record.scanId,
+              cloudImageUrl: record.cloudImageUrl,
+              localPath: record.photoAssetPath,
+              height: 220,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              isHealthy: isHealthy,
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: 80,
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.black.withValues(alpha: 0.65),
+                    Colors.black.withValues(alpha: 0.25),
+                    Colors.transparent,
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 14,
+            left: 16,
+            right: 16,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'ID ${record.plantId}',
-                    style: const TextStyle(
-                      color: HistoryDetailPage._primaryGreen,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 5),
                 Text(
                   record.plantName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: HistoryDetailPage._darkGreen,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    shadows: [
+                      Shadow(
+                        color: Colors.black54,
+                        blurRadius: 4,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  record.plantVariety,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: HistoryDetailPage._secondaryText,
-                    fontSize: 11,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.schedule_rounded,
-                      color: HistoryDetailPage._primaryGreen,
-                      size: 14,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        record.date,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: HistoryDetailPage._secondaryText,
-                          fontSize: 10,
-                        ),
+                  record.date,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    shadows: const [
+                      Shadow(
+                        color: Colors.black54,
+                        blurRadius: 4,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -256,43 +339,45 @@ class _PlantInformationCard extends StatelessWidget {
   }
 }
 
+
 class _DetectionResultCard extends StatelessWidget {
   const _DetectionResultCard({required this.record, required this.isHealthy});
 
   final HistoryRecord record;
   final bool isHealthy;
 
-  double get _confidenceValue {
-    final String normalizedValue = record.accuracy.replaceAll('%', '');
-
-    final double parsedValue = double.tryParse(normalizedValue) ?? 0;
-
-    return (parsedValue / 100).clamp(0, 1);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final Color resultColor = isHealthy
-        ? HistoryDetailPage._primaryGreen
-        : HistoryDetailPage._diseaseRed;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final Color resultColor =
+        isHealthy ? colorScheme.primary : colorScheme.error;
+    final Color badgeBgColor = isHealthy
+        ? (isDark
+            ? colorScheme.primary.withValues(alpha: 0.18)
+            : const Color(0xFFEAF6E7))
+        : (isDark
+            ? colorScheme.error.withValues(alpha: 0.18)
+            : const Color(0xFFFFE8E4));
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HistoryDetailPage._borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Hasil Deteksi',
                   style: TextStyle(
-                    color: HistoryDetailPage._darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
@@ -304,9 +389,7 @@ class _DetectionResultCard extends StatelessWidget {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: isHealthy
-                      ? HistoryDetailPage._lightGreen
-                      : HistoryDetailPage._lightRed,
+                  color: badgeBgColor,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -347,41 +430,9 @@ class _DetectionResultCard extends StatelessWidget {
             isHealthy
                 ? 'Tidak ditemukan indikasi penyakit'
                 : record.diseaseScientificName,
-            style: const TextStyle(
-              color: HistoryDetailPage._secondaryText,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
               fontSize: 10,
-            ),
-          ),
-          const SizedBox(height: 15),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Tingkat keyakinan model',
-                  style: TextStyle(
-                    color: HistoryDetailPage._secondaryText,
-                    fontSize: 10,
-                  ),
-                ),
-              ),
-              Text(
-                record.accuracy,
-                style: const TextStyle(
-                  color: HistoryDetailPage._darkGreen,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 7),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(
-              value: _confidenceValue,
-              minHeight: 6,
-              backgroundColor: const Color(0xFFEAF0EA),
-              valueColor: AlwaysStoppedAnimation<Color>(resultColor),
             ),
           ),
         ],
@@ -397,6 +448,7 @@ class _TreatmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final List<String> treatments = isHealthy
         ? const [
             'Lanjutkan penyiraman tanaman secara teratur.',
@@ -412,17 +464,17 @@ class _TreatmentCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HistoryDetailPage._borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Saran Penanganan',
             style: TextStyle(
-              color: HistoryDetailPage._darkGreen,
+              color: colorScheme.onSurface,
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
@@ -453,6 +505,10 @@ class _TreatmentItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Padding(
       padding: EdgeInsets.only(bottom: showBottomSpacing ? 12 : 0),
       child: Row(
@@ -462,14 +518,16 @@ class _TreatmentItem extends StatelessWidget {
             width: 20,
             height: 20,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFFDCEFD9),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.18)
+                  : const Color(0xFFDCEFD9),
               shape: BoxShape.circle,
             ),
             child: Text(
               '$number',
-              style: const TextStyle(
-                color: HistoryDetailPage._primaryGreen,
+              style: TextStyle(
+                color: colorScheme.primary,
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
               ),
@@ -481,8 +539,8 @@ class _TreatmentItem extends StatelessWidget {
               padding: const EdgeInsets.only(top: 2),
               child: Text(
                 text,
-                style: const TextStyle(
-                  color: HistoryDetailPage._darkGreen,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 11,
                   height: 1.4,
                 ),
@@ -519,28 +577,30 @@ class _NoteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: HistoryDetailPage._borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.notes_rounded,
-                color: HistoryDetailPage._primaryGreen,
+                color: colorScheme.primary,
                 size: 18,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Text(
                 'Catatan Pemeriksaan',
                 style: TextStyle(
-                  color: HistoryDetailPage._darkGreen,
+                  color: colorScheme.onSurface,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
@@ -550,8 +610,8 @@ class _NoteCard extends StatelessWidget {
           const SizedBox(height: 9),
           Text(
             note,
-            style: const TextStyle(
-              color: HistoryDetailPage._secondaryText,
+            style: TextStyle(
+              color: colorScheme.onSurfaceVariant,
               fontSize: 11,
               height: 1.5,
             ),

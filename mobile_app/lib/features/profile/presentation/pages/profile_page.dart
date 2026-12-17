@@ -1,84 +1,89 @@
+import 'dart:io';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
+import '../../../../app/theme/theme_provider.dart';
+import '../../../../core/cache/cached_network_image_view.dart';
+import '../../../../core/providers/auth_providers.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/widgets/app_content_layout.dart';
-import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_feedback.dart';
+import '../../../../data/models/user_model.dart';
+import '../../../history/data/history_data.dart';
+import '../../../plants/providers/plant_provider.dart';
+import '../../../plants/widgets/plant_activity_stats_row.dart';
+import '../../../tutorial/data/tutorial_steps.dart';
+import '../../../tutorial/presentation/controllers/tutorial_controller.dart';
+import '../../../tutorial/presentation/widgets/tutorial_target.dart';
 import '../widgets/profile_menu_tile.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
 
-class ProfilePage extends StatelessWidget {
+FirebaseApp? _defaultFirebaseApp() {
+  for (final app in Firebase.apps) {
+    if (app.name == '[DEFAULT]') {
+      return app;
+    }
+  }
+  return null;
+}
+
+FirebaseAuth? _firebaseAuth() {
+  final app = _defaultFirebaseApp();
+  return app == null ? null : FirebaseAuth.instanceFor(app: app);
+}
+
+class ProfilePage extends ConsumerWidget {
   const ProfilePage({super.key});
 
-  static const Color primaryGreen = Color(0xFF2F7D4A);
-  static const Color darkGreen = Color(0xFF183E2D);
-  static const Color backgroundColor = Color(0xFFF8FAF5);
-  static const Color secondaryText = Color(0xFF75857B);
-  static const Color borderColor = Color(0xFFE3EAE4);
-  static const Color dangerColor = Color(0xFFE5484D);
-
-  Future<void> _showLogoutDialog(BuildContext context) async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text(
-            'Keluar dari akun?',
-            style: TextStyle(
-              color: darkGreen,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          content: const Text(
-            'Apakah kamu yakin ingin keluar dari akun LeafItToMe?',
-            style: TextStyle(color: secondaryText, fontSize: 14, height: 1.5),
-          ),
-          actions: [
-            AppButton(
-              label: 'Batal',
-              width: null,
-              variant: AppButtonVariant.secondary,
-              onPressed: () {
-                Navigator.of(dialogContext).pop(false);
-              },
-            ),
-            AppButton(
-              label: 'Keluar',
-              width: null,
-              variant: AppButtonVariant.destructive,
-              onPressed: () {
-                Navigator.of(dialogContext).pop(true);
-              },
-            ),
-          ],
-        );
-      },
+  Future<void> _showLogoutDialog(BuildContext context, WidgetRef ref) async {
+    final shouldLogout = await AppFeedback.confirm(
+      context,
+      title: 'Keluar dari akun?',
+      message: 'Apakah kamu yakin ingin keluar dari akun LeafItToMe?',
+      confirmLabel: 'Keluar',
+      cancelLabel: 'Batal',
+      isDestructive: true,
+      icon: Icons.logout_rounded,
     );
 
-    if (shouldLogout == true && context.mounted) {
-      context.goNamed('login');
+    if (shouldLogout) {
+      try {
+        await ref.read(userRepositoryProvider).logout();
+      } catch (e) {
+        debugPrint('Gagal logout: $e');
+      }
+      HistoryData.clearSessionCache();
+      TutorialController.instance.clearSession();
+      await LocalNotificationService.instance.cancelAll();
+      await ref.read(themeModeProvider.notifier).resetToDefault();
+      if (context.mounted) {
+        context.goNamed('onboarding');
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        backgroundColor: backgroundColor,
+        backgroundColor: theme.scaffoldBackgroundColor,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 20,
-        title: const Text(
+        title: Text(
           'Profil',
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontSize: 22,
             fontWeight: FontWeight.w700,
           ),
@@ -104,22 +109,30 @@ class ProfilePage extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: _buildProfileCard(context)),
+                          Expanded(
+                            child: TutorialTarget(
+                              id: TutorialTargetId.profileOverview,
+                              child: _buildProfileCard(context, ref),
+                            ),
+                          ),
                           const SizedBox(width: 24),
                           const Expanded(child: _ActivitySection()),
                         ],
                       )
                     else ...[
-                      _buildProfileCard(context),
+                      TutorialTarget(
+                        id: TutorialTargetId.profileOverview,
+                        child: _buildProfileCard(context, ref),
+                      ),
                       const SizedBox(height: 24),
                       const _ActivitySection(),
                     ],
                     const SizedBox(height: 24),
                     const _SectionTitle(title: 'Pengaturan Akun'),
                     const SizedBox(height: 12),
-                    _buildAccountMenu(context),
+                    _buildAccountMenu(context, ref),
                     const SizedBox(height: 26),
-                    _buildLogoutButton(context),
+                    _buildLogoutButton(context, ref),
                   ],
                 ),
               );
@@ -132,106 +145,214 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
-  Widget _buildProfileCard(BuildContext context) {
-    return Container(
-      key: const Key('profileOverviewCard'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 74,
-            height: 74,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF0F7EE),
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFDCE9DC)),
+  Widget _buildProfileCard(BuildContext context, WidgetRef ref) {
+    final userRepo = ref.watch(userRepositoryProvider);
+    final isPhp = userRepo.usesPhpAuth;
+    final initialPhpUser = isPhp ? userRepo.currentSession?.user : null;
+    final auth = isPhp ? null : _firebaseAuth();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return StreamBuilder<dynamic>(
+      stream: isPhp
+          ? userRepo.authStateChanges
+          : (auth?.userChanges() ?? const Stream<User?>.empty()),
+      initialData: isPhp ? initialPhpUser : null,
+      builder: (context, snapshot) {
+        final phpUser = isPhp
+            ? (snapshot.data is UserModel
+                ? snapshot.data as UserModel
+                : userRepo.currentSession?.user)
+            : null;
+        final user = isPhp ? null : (snapshot.data as User? ?? auth?.currentUser);
+        final displayName = phpUser != null
+            ? (phpUser.namaLengkap.trim().isNotEmpty
+                ? phpUser.namaLengkap.trim()
+                : phpUser.email.split('@').first)
+            : (user?.displayName != null && user!.displayName!.trim().isNotEmpty)
+            ? user.displayName!.trim()
+            : (user?.email?.split('@').first ?? 'Pengguna');
+        final email = phpUser?.email ?? user?.email ?? 'Email tidak tersedia';
+        final photoUrl = (phpUser != null && phpUser.fotoProfil.isNotEmpty)
+            ? phpUser.fotoProfil
+            : (!isPhp ? user?.photoURL : null);
+        final hasRenderablePhoto = _hasRenderablePhoto(photoUrl);
+
+        return Container(
+          key: const Key('profileOverviewCard'),
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: isDark
+                  ? [
+                      colorScheme.surface,
+                      Color.lerp(colorScheme.surface, colorScheme.primary, 0.06)!,
+                    ]
+                  : const [Colors.white, Color(0xFFF7FAF7)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-            child: ClipOval(
-              child: Image.asset(
-                'assets/images/splash/leafittome_logo.png',
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(
-                    Icons.person_rounded,
-                    color: primaryGreen,
-                    size: 42,
-                  );
-                },
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: colorScheme.outlineVariant),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.04),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: 15),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Indhira Yuantika Christy',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: darkGreen,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
+          child: Row(
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                padding: hasRenderablePhoto
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? colorScheme.primary.withValues(alpha: 0.16)
+                      : const Color(0xFFEAF5EB),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isDark
+                        ? colorScheme.primary.withValues(alpha: 0.35)
+                        : const Color(0xFFC7E6CC),
+                    width: 1.5,
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colorScheme.primary.withValues(alpha: 0.10),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 5),
-                const Text(
-                  'indhira@example.com',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: secondaryText, fontSize: 12),
+                child: ClipOval(
+                  child: _buildAvatarWidget(context, photoUrl),
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 34,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      context.pushNamed('personal-information');
-                    },
-                    icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: const Text('Edit Profil'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: primaryGreen,
-                      side: const BorderSide(color: Color(0xFFBFD7C4)),
-                      padding: const EdgeInsets.symmetric(horizontal: 13),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+              ),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 4),
+                    Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 32,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          context.pushNamed('personal-information');
+                        },
+                        icon: const Icon(Icons.edit_outlined, size: 14),
+                        label: const Text('Edit Profil'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colorScheme.primary,
+                          side: BorderSide(
+                            color: colorScheme.primary.withValues(alpha: 0.35),
+                          ),
+                          backgroundColor: colorScheme.surface,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          textStyle: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildAccountMenu(BuildContext context) {
+  bool _hasRenderablePhoto(String? photoURL) {
+    if (photoURL == null || photoURL.isEmpty) {
+      return false;
+    }
+    if (File(photoURL).existsSync()) {
+      return true;
+    }
+    final uri = Uri.tryParse(photoURL);
+    return uri != null &&
+        uri.hasScheme &&
+        (uri.scheme == 'http' || uri.scheme == 'https');
+  }
+
+  Widget _buildAvatarWidget(BuildContext context, String? photoURL) {
+    if (photoURL != null && photoURL.isNotEmpty) {
+      if (File(photoURL).existsSync()) {
+        return Image.file(
+          File(photoURL),
+          width: 72,
+          height: 72,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              _buildFallbackLogo(context),
+        );
+      } else if (_hasRenderablePhoto(photoURL)) {
+        return CachedNetworkImageView(
+          imageUrl: photoURL,
+          width: 72,
+          height: 72,
+          fit: BoxFit.cover,
+          fallbackBuilder: _buildFallbackLogo,
+        );
+      }
+    }
+    return _buildFallbackLogo(context);
+  }
+
+  Widget _buildFallbackLogo(BuildContext context) {
+    return Image.asset(
+      'assets/images/splash/leafittome_logo.png',
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (context, error, stackTrace) {
+        return Icon(
+          Icons.person_rounded,
+          color: Theme.of(context).colorScheme.primary,
+          size: 40,
+        );
+      },
+    );
+  }
+
+  Widget _buildAccountMenu(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
     final isTablet = MediaQuery.sizeOf(context).width >= AppBreakpoints.tablet;
-    final items = _buildAccountMenuItems(context, isTablet: isTablet);
+    final items = _buildAccountMenuItems(context, ref, isTablet: isTablet);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -246,9 +367,9 @@ class ProfilePage extends StatelessWidget {
                   width: itemWidth,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: colorScheme.surface,
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: borderColor),
+                      border: Border.all(color: colorScheme.outlineVariant),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.03),
@@ -266,9 +387,9 @@ class ProfilePage extends StatelessWidget {
 
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: colorScheme.surface,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: borderColor),
+            border: Border.all(color: colorScheme.outlineVariant),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.03),
@@ -284,56 +405,71 @@ class ProfilePage extends StatelessWidget {
   }
 
   List<Widget> _buildAccountMenuItems(
-    BuildContext context, {
+    BuildContext context,
+    WidgetRef ref, {
     required bool isTablet,
   }) {
+    final currentThemeMode = ref.watch(themeModeProvider);
+
     return [
       ProfileMenuTile(
-        icon: Icons.person_outline_rounded,
-        title: 'Informasi Pribadi',
-        subtitle: 'Lihat dan ubah informasi akun',
+        icon: Icons.manage_accounts_outlined,
+        title: 'Informasi & Keamanan',
+        subtitle: 'Informasi pribadi dan ganti kata sandi',
         showDivider: !isTablet,
-        onTap: () {
-          context.pushNamed('personal-information');
-        },
+        onTap: () => context.pushNamed('account-security'),
+      ),
+      ProfileMenuTile(
+        icon: Icons.palette_outlined,
+        title: 'Preferensi Aplikasi',
+        subtitle: 'Tema tampilan: ${themeModeLabel(currentThemeMode)}',
+        showDivider: !isTablet,
+        onTap: () => context.pushNamed('app-preferences'),
+      ),
+      ProfileMenuTile(
+        icon: Icons.notifications_outlined,
+        title: 'Notifikasi & Pengingat',
+        subtitle: 'Izin notifikasi dan jadwal perawatan',
+        showDivider: !isTablet,
+        onTap: () => context.pushNamed('notifications-reminders'),
       ),
       ProfileMenuTile(
         icon: Icons.help_outline_rounded,
-        title: 'Bantuan & FAQ',
-        subtitle: 'Temukan jawaban dan bantuan',
-        showDivider: !isTablet,
-        onTap: () {
-          context.pushNamed('help-faq');
-        },
-      ),
-      ProfileMenuTile(
-        icon: Icons.info_outline_rounded,
-        title: 'Tentang LeafItToMe',
-        subtitle: 'Informasi dan versi aplikasi',
+        title: 'Bantuan & Tentang',
+        subtitle: 'Tutorial penggunaan, FAQ, dan versi aplikasi',
         showDivider: false,
-        onTap: () {
-          context.pushNamed('about');
-        },
+        onTap: () => context.pushNamed('help-about'),
       ),
     ];
   }
 
-  Widget _buildLogoutButton(BuildContext context) {
+  Widget _buildLogoutButton(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return SizedBox(
       width: double.infinity,
-      height: 52,
+      height: 50,
       child: OutlinedButton.icon(
         onPressed: () {
-          _showLogoutDialog(context);
+          _showLogoutDialog(context, ref);
         },
-        icon: const Icon(Icons.logout_rounded, size: 20),
+        icon: const Icon(Icons.logout_rounded, size: 19),
         label: const Text('Keluar'),
         style: OutlinedButton.styleFrom(
-          foregroundColor: dangerColor,
-          side: const BorderSide(color: dangerColor),
+          foregroundColor: colorScheme.error,
+          side: BorderSide(
+            color: isDark
+                ? colorScheme.error.withValues(alpha: 0.35)
+                : const Color(0xFFFFCDD2),
+          ),
+          backgroundColor: isDark
+              ? colorScheme.error.withValues(alpha: 0.12)
+              : const Color(0xFFFFF5F5),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
           ),
         ),
       ),
@@ -348,10 +484,11 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Text(
       title,
-      style: const TextStyle(
-        color: ProfilePage.darkGreen,
+      style: TextStyle(
+        color: colorScheme.onSurface,
         fontSize: 16,
         fontWeight: FontWeight.w700,
       ),
@@ -375,89 +512,33 @@ class _ActivitySection extends StatelessWidget {
   }
 }
 
-class _ActivityCard extends StatelessWidget {
+class _ActivityCard extends ConsumerWidget {
   const _ActivityCard();
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: const Row(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final statsAsync = ref.watch(plantActivityStatsProvider);
+    final colorScheme = Theme.of(context).colorScheme;
+    return statsAsync.when(
+      data: (stats) => PlantActivityStatsRow(stats: stats),
+      loading: () => const PlantActivityStatsRow(stats: PlantActivityStats.empty),
+      error: (error, stackTrace) => Column(
         children: [
-          Expanded(
-            child: _ActivityItem(
-              value: '2',
-              label: 'Pemindaian',
-              color: Color(0xFF2F7D4A),
+          const PlantActivityStatsRow(stats: PlantActivityStats.empty),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Statistik aktivitas belum dapat dimuat.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
           ),
-          SizedBox(width: 12),
-          Expanded(
-            child: _ActivityItem(
-              value: '1',
-              label: 'Penyakit',
-              color: Color(0xFFED6C02),
-            ),
-          ),
-          SizedBox(width: 12),
-          Expanded(
-            child: _ActivityItem(
-              value: '1',
-              label: 'Sehat',
-              color: Color(0xFF2E7D32),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActivityItem extends StatelessWidget {
-  const _ActivityItem({
-    required this.value,
-    required this.label,
-    required this.color,
-  });
-
-  final String value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: ProfilePage.borderColor),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: color,
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: ProfilePage.darkGreen,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
+          TextButton(
+            onPressed: () => ref.invalidate(plantActivityStatsProvider),
+            child: const Text('Coba Lagi'),
           ),
         ],
       ),

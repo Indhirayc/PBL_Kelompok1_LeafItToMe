@@ -7,8 +7,16 @@ import 'package:mobile_app/features/history/data/history_data.dart';
 import 'package:mobile_app/features/history/views/treatment_recommendation_page.dart';
 
 void main() {
-  final record = HistoryData.records.firstWhere(
-    (item) => item.diseaseName == 'Bacterial Spot',
+  final record = HistoryRecord(
+    id: 'H-TEST-TR',
+    plantId: 'TMT-001',
+    plantName: 'Tomat Pot Depan',
+    diseaseName: 'Bacterial Spot',
+    latinName: 'Xanthomonas spp.',
+    date: DateTime(2026, 9, 18, 9, 15),
+    accuracy: 89,
+    isHealthy: false,
+    note: 'Terdapat bercak cokelat pada beberapa daun.',
   );
 
   HistoryRecord recordForDisease(String diseaseName) {
@@ -31,7 +39,7 @@ void main() {
     );
 
     expect(find.text('Rekomendasi Penanganan'), findsOneWidget);
-    expect(find.text('Langkah penanganan dan pencegahan.'), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
     expect(find.text('Bacterial Spot'), findsOneWidget);
     expect(find.text('Penanganan Awal'), findsOneWidget);
     expect(
@@ -42,7 +50,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.ensureVisible(find.text('Pencegahan'));
+    await tester.scrollUntilVisible(find.text('Pencegahan'), 200);
     await tester.pumpAndSettle();
 
     expect(find.text('Pencegahan'), findsOneWidget);
@@ -53,6 +61,13 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('diseaseDetailButton')),
+      200,
+    );
+    await tester.pumpAndSettle();
+
     expect(find.text('Lihat Detail Penyakit'), findsOneWidget);
     expect(find.text('Lihat di Marketplace'), findsOneWidget);
     expect(
@@ -157,7 +172,7 @@ void main() {
     expect(find.text('Rekomendasi Penanganan'), findsOneWidget);
   });
 
-  testWidgets('menampilkan pesan untuk hasil sehat tanpa membuka detail', (
+  testWidgets('menampilkan perawatan harian untuk hasil sehat tanpa membuka detail', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -167,16 +182,15 @@ void main() {
     );
 
     await tester.scrollUntilVisible(
-      find.byKey(const Key('diseaseDetailButton')),
+      find.byKey(const Key('dailyCareButton')),
       250,
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('diseaseDetailButton')));
+    await tester.ensureVisible(find.byKey(const Key('dailyCareButton')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('diseaseDetailButton')));
-    await tester.pump();
 
-    expect(find.text('Daun sehat. Tidak ada detail penyakit.'), findsOneWidget);
+    expect(find.text('Lihat Perawatan Harian ›'), findsOneWidget);
     expect(find.text('Rekomendasi Penanganan'), findsOneWidget);
+    expect(find.byKey(const Key('marketplaceButton')), findsNothing);
   });
 }

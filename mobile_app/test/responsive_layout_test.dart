@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_app/core/providers/database_providers.dart';
+import 'package:mobile_app/core/services/tflite_service.dart';
+import 'package:mobile_app/core/sync/sync_manager.dart';
 import 'package:mobile_app/core/widgets/main_bottom_navigation.dart';
+import 'package:mobile_app/data/models/scan_record_model.dart';
+import 'package:mobile_app/data/repositories/scan_repository.dart';
 import 'package:mobile_app/features/dashboard/presentation/pages/dashboard_page.dart';
 import 'package:mobile_app/features/detection/presentation/pages/data_inspection_page.dart';
 import 'package:mobile_app/features/guide/presentation/pages/guide_list_page.dart';
@@ -14,6 +19,7 @@ import 'package:mobile_app/features/auth/presentation/pages/login_page.dart';
 import 'package:mobile_app/features/auth/presentation/pages/register_page.dart';
 import 'package:mobile_app/features/detection/presentation/pages/detection_result_page.dart';
 import 'package:mobile_app/features/detection/presentation/pages/photo_preview_page.dart';
+import 'package:mobile_app/features/history/data/history_data.dart';
 import 'package:mobile_app/features/history/views/history_page.dart';
 import 'package:mobile_app/features/plants/views/plant_list_page.dart';
 import 'package:mobile_app/features/plants/views/plant_detail_page.dart';
@@ -34,20 +40,85 @@ class _ResponsivePlantNotifier extends PlantNotifier {
   Future<List<Plant>> build() async => [plant];
 }
 
+class _ResponsivePlantsNotifier extends PlantNotifier {
+  _ResponsivePlantsNotifier(this.plants);
+
+  final List<Plant> plants;
+
+  @override
+  Future<List<Plant>> build() async => plants;
+}
+
+class _EmptyScanRepository implements ScanRepository {
+  @override
+  Future<void> deleteScan(String id) async {}
+
+  @override
+  Future<int> deleteScanLocally(String id, {String? userId}) async => 0;
+
+  @override
+  Future<int> deleteScanPermanently(String id, {String? userId}) async => 0;
+
+  @override
+  Future<List<ScanRecordModel>> getUserHistory(String userId) async => [];
+
+  @override
+  Future<List<ScanRecordModel>> getUnsyncedScans(String userId) async => [];
+
+  @override
+  Future<List<ScanRecordModel>> getScansByPlantId(
+    String plantId,
+    String userId,
+  ) async => [];
+
+  @override
+  Future<void> saveScanResult(ScanRecordModel record) async {}
+
+  @override
+  Future<void> restoreCloudScans(String userId) async {}
+
+  @override
+  Future<bool> restoreCloudScansWithResult(String userId) async => true;
+
+  @override
+  Future<SyncBatchResult> triggerSync(String userId) async =>
+      const SyncBatchResult(syncedIds: [], failedIds: []);
+}
+
+final _dashboardPlant = Plant(
+  id: 'TMT-001',
+  name: 'Tomat Dashboard',
+  location: 'Kebun',
+  plantedDate: '25 Sep 2026',
+  lastInspectionDate: '25 Sep 2026',
+  status: 'Sehat',
+);
+
 void main() {
   double contentGapAfterAppBar(WidgetTester tester, Finder content) {
     final appBarBottom = tester.getRect(find.byType(AppBar).first).bottom;
     return tester.getTopLeft(content).dy - appBarBottom;
   }
 
-  Future<void> pumpDashboardAt(WidgetTester tester, Size size) async {
+  Future<void> pumpDashboardAt(
+    WidgetTester tester,
+    Size size, {
+    List<Plant>? plants,
+  }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: DashboardPage())),
+      ProviderScope(
+        overrides: [
+          plantProvider.overrideWith(
+            () => _ResponsivePlantsNotifier(plants ?? [_dashboardPlant]),
+          ),
+        ],
+        child: const MaterialApp(home: DashboardPage()),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -101,11 +172,26 @@ void main() {
     }
   });
 
+  testWidgets('dashboard menampilkan status kosong tanpa switch demo', (
+    tester,
+  ) async {
+    await pumpDashboardAt(tester, const Size(390, 844), plants: []);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Belum Memiliki Tanaman'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
+  });
+
   testWidgets('daftar tanaman adaptif tanpa overflow pada HP dan tablet', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+
+    final samplePlants = [
+      _dashboardPlant.copyWith(id: 'TMT-001', name: 'Tomat Pot Depan'),
+      _dashboardPlant.copyWith(id: 'TMT-002', name: 'Tomat Kebun Belakang'),
+    ];
 
     for (final size in [
       const Size(360, 640),
@@ -115,7 +201,12 @@ void main() {
     ]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(
-        const ProviderScope(child: MaterialApp(home: PlantListPage())),
+        ProviderScope(
+          overrides: [
+            plantProvider.overrideWith(() => _ResponsivePlantsNotifier(samplePlants)),
+          ],
+          child: const MaterialApp(home: PlantListPage()),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -137,15 +228,27 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    final samplePlants = [
+      _dashboardPlant.copyWith(id: 'TMT-001', name: 'Tomat Pot Depan'),
+      _dashboardPlant.copyWith(id: 'TMT-002', name: 'Tomat Kebun Belakang'),
+    ];
+
     await tester.pumpWidget(
-      const ProviderScope(child: MaterialApp(home: PlantListPage())),
+      ProviderScope(
+        overrides: [
+          plantProvider.overrideWith(() => _ResponsivePlantsNotifier(samplePlants)),
+        ],
+        child: const MaterialApp(home: PlantListPage()),
+      ),
     );
     await tester.pumpAndSettle();
 
     final cards = find.byType(PlantCard);
     expect(cards, findsNWidgets(2));
-    expect(tester.getSize(cards.at(0)).height, 200);
-    expect(tester.getSize(cards.at(1)).height, 200);
+    expect(
+      tester.getSize(cards.at(0)).height,
+      tester.getSize(cards.at(1)).height,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -332,7 +435,14 @@ void main() {
       const Size(1024, 768),
     ]) {
       tester.view.physicalSize = size;
-      await tester.pumpWidget(const MaterialApp(home: SyncStatusPage()));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            scanRepositoryProvider.overrideWithValue(_EmptyScanRepository()),
+          ],
+          child: const MaterialApp(home: SyncStatusPage()),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -356,7 +466,22 @@ void main() {
       const Size(1024, 768),
     ]) {
       tester.view.physicalSize = size;
-      await tester.pumpWidget(const MaterialApp(home: HistoryPage()));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            persistedHistoryProvider('user-local').overrideWith((ref) async {}),
+          ],
+          child: const MaterialApp(
+            home: HistoryPage(
+              plant: HistoryPlant(
+                id: 'TMT-TEST',
+                name: 'Tomat Uji',
+                location: 'Kebun',
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -385,6 +510,11 @@ void main() {
         note: 'Ada bercak pada daun.',
       ),
       source: 'Galeri',
+      predictionResult: const PredictionResult(
+        label: 'Bacterial_spot',
+        confidence: 0.94,
+        allScores: {'Bacterial_spot': 0.94},
+      ),
     );
 
     for (final size in [
@@ -395,13 +525,15 @@ void main() {
     ]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(
-        MaterialApp(home: DetectionResultPage(selection: selection)),
+        ProviderScope(
+          child: MaterialApp(home: DetectionResultPage(selection: selection)),
+        ),
       );
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.text('Hasil Deteksi'), findsOneWidget);
-      expect(find.text('Bacterial Spot'), findsOneWidget);
+      expect(find.text('Bacterial Spot (Bercak Bakteri)'), findsOneWidget);
       expect(find.byKey(const Key('treatmentButton')), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -422,13 +554,23 @@ void main() {
       const Size(1024, 768),
     ]) {
       tester.view.physicalSize = size;
-      await tester.pumpWidget(const MaterialApp(home: ProfilePage()));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            scanRepositoryProvider.overrideWithValue(_EmptyScanRepository()),
+          ],
+          child: const MaterialApp(home: ProfilePage()),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.text('Profil'), findsAtLeastNWidgets(1));
-      expect(find.text('Pemindaian'), findsOneWidget);
-      expect(find.text('Informasi Pribadi'), findsOneWidget);
+      expect(find.text('Total Tanaman'), findsOneWidget);
+      expect(find.text('Informasi & Keamanan'), findsOneWidget);
+      expect(find.text('Preferensi Aplikasi'), findsOneWidget);
+      expect(find.text('Notifikasi & Pengingat'), findsOneWidget);
+      expect(find.text('Bantuan & Tentang'), findsOneWidget);
       expect(find.byType(MainBottomNavigation), findsOneWidget);
       expect(
         contentGapAfterAppBar(
@@ -457,7 +599,9 @@ void main() {
     ]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(
-        const MaterialApp(home: PersonalInformationPage()),
+        const ProviderScope(
+          child: MaterialApp(home: PersonalInformationPage()),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -467,7 +611,7 @@ void main() {
           tester,
           find.byKey(const Key('profilePhotoAvatar')),
         ),
-        closeTo(24, 1),
+        closeTo(20, 1),
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -505,7 +649,17 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(const MaterialApp(home: DataInspectionPage()));
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: DataInspectionPage(
+            plant: InspectionPlant(
+              name: 'Tomat Uji',
+              id: 'TMT-TEST',
+              location: 'Kebun',
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       final continueButton = find.byKey(const Key('continueToPhotoButton'));

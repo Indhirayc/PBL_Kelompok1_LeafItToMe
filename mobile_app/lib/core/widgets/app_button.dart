@@ -36,6 +36,8 @@ class AppButton extends StatelessWidget {
 
     final buttonText = Text(
       label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
     );
 
@@ -45,16 +47,27 @@ class AppButton extends StatelessWidget {
 
     return Row(
       mainAxisSize: MainAxisSize.min,
-      children: [Icon(icon, size: 18), const SizedBox(width: 8), buttonText],
+      children: [
+        Icon(icon, size: 18),
+        const SizedBox(width: 8),
+        Flexible(child: buttonText),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFF2F7D4A);
-    const destructiveColor = Color(0xFFD32F2F);
-    const disabledBackgroundColor = Color(0xFFA8CDB2);
-    const disabledForegroundColor = Color(0xFF45624D);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final primaryColor = colorScheme.primary;
+    final destructiveColor = colorScheme.error;
+    final disabledBackgroundColor = isDark
+        ? primaryColor.withValues(alpha: 0.35)
+        : const Color(0xFFA8CDB2);
+    final disabledForegroundColor = isDark
+        ? colorScheme.onSurfaceVariant
+        : const Color(0xFF45624D);
     final buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(13),
     );
@@ -64,7 +77,7 @@ class AppButton extends StatelessWidget {
         onPressed: isLoading ? null : onPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: primaryColor,
-          foregroundColor: Colors.white,
+          foregroundColor: colorScheme.onPrimary,
           disabledBackgroundColor: disabledBackgroundColor,
           disabledForegroundColor: disabledForegroundColor,
           elevation: 0,
@@ -72,16 +85,16 @@ class AppButton extends StatelessWidget {
           shape: buttonShape,
         ),
         child: _buildContent(
-          isLoading ? disabledForegroundColor : Colors.white,
+          isLoading ? disabledForegroundColor : colorScheme.onPrimary,
         ),
       ),
       AppButtonVariant.secondary => OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: colorScheme.surface,
           foregroundColor: primaryColor,
           disabledForegroundColor: disabledForegroundColor,
-          side: const BorderSide(color: primaryColor, width: 1),
+          side: BorderSide(color: primaryColor, width: 1),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           shape: buttonShape,
         ),
@@ -90,10 +103,10 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.destructive => OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: colorScheme.surface,
           foregroundColor: destructiveColor,
-          disabledForegroundColor: const Color(0xFF9E3A3A),
-          side: const BorderSide(color: destructiveColor, width: 1),
+          disabledForegroundColor: destructiveColor.withValues(alpha: 0.6),
+          side: BorderSide(color: destructiveColor, width: 1),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           shape: buttonShape,
         ),

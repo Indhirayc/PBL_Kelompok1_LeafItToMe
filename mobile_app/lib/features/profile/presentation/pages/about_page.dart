@@ -10,10 +10,14 @@ class AboutPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: _AboutColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -23,47 +27,48 @@ class AboutPage extends StatelessWidget {
           onPressed: () {
             context.pop();
           },
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
         ),
         centerTitle: false,
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           'Tentang LeafItToMe',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
         ),
       ),
       body: AppContentLayout(
+        maxWidth: AppPageSpacing.profileSubpageMaxWidth,
         child: SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(27, 20, 27, 32),
+            padding: AppPageSpacing.pagePadding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildApplicationIdentity(),
+                _buildApplicationIdentity(context),
                 const SizedBox(height: 28),
 
                 const _SectionTitle(title: 'Tentang Aplikasi'),
                 const SizedBox(height: 14),
 
-                const _InformationCard(
+                _InformationCard(
                   child: Text(
                     'LeafItToMe adalah aplikasi mobile yang membantu pengguna '
                     'mengenali kondisi dan penyakit pada daun tanaman tomat. '
                     'Aplikasi menggunakan teknologi machine learning untuk '
                     'melakukan klasifikasi berdasarkan foto daun yang diberikan.',
                     style: TextStyle(
-                      color: _AboutColors.secondaryText,
+                      color: colorScheme.onSurfaceVariant,
                       fontSize: 13,
                       height: 1.6,
                     ),
@@ -146,26 +151,36 @@ class AboutPage extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(17),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8E8),
+                    color: isDark
+                        ? const Color(0xFFD89116).withValues(alpha: 0.14)
+                        : const Color(0xFFFFF8E8),
                     borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: const Color(0xFFF2E3B8)),
+                    border: Border.all(
+                      color: isDark
+                          ? const Color(0xFFD89116).withValues(alpha: 0.35)
+                          : const Color(0xFFF2E3B8),
+                    ),
                   ),
-                  child: const Row(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
                         Icons.warning_amber_rounded,
-                        color: Color(0xFFD89116),
+                        color: isDark
+                            ? const Color(0xFFFFCA64)
+                            : const Color(0xFFD89116),
                         size: 22,
                       ),
-                      SizedBox(width: 12),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           'Hasil deteksi LeafItToMe merupakan informasi awal '
                           'dan bukan diagnosis mutlak. Lakukan pemeriksaan '
                           'lebih lanjut jika kondisi tanaman memburuk.',
                           style: TextStyle(
-                            color: Color(0xFF80662C),
+                            color: isDark
+                                ? const Color(0xFFEBD9B0)
+                                : const Color(0xFF80662C),
                             fontSize: 12,
                             height: 1.5,
                           ),
@@ -177,11 +192,11 @@ class AboutPage extends StatelessWidget {
 
                 const SizedBox(height: 30),
 
-                const Text(
+                Text(
                   'Dibuat untuk membantu menjaga tanaman tomat tetap sehat.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: _AboutColors.secondaryText,
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 12,
                     height: 1.5,
                   ),
@@ -189,11 +204,11 @@ class AboutPage extends StatelessWidget {
 
                 const SizedBox(height: 5),
 
-                const Text(
+                Text(
                   '© 2026 LeafItToMe',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: _AboutColors.darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -206,7 +221,11 @@ class AboutPage extends StatelessWidget {
     );
   }
 
-  Widget _buildApplicationIdentity() {
+  Widget _buildApplicationIdentity(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Column(
       children: [
         Container(
@@ -214,49 +233,56 @@ class AboutPage extends StatelessWidget {
           height: 112,
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F8F0),
+            color: isDark
+                ? colorScheme.primary.withValues(alpha: 0.16)
+                : const Color(0xFFF0F8F0),
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFD6E9D7), width: 1.2),
+            border: Border.all(
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.35)
+                  : const Color(0xFFD6E9D7),
+              width: 1.2,
+            ),
           ),
           child: Image.asset(
             'assets/images/splash/leafittome_logo.png',
             fit: BoxFit.contain,
             filterQuality: FilterQuality.high,
             errorBuilder: (context, error, stackTrace) {
-              return const Icon(
+              return Icon(
                 Icons.eco_rounded,
-                color: _AboutColors.primaryGreen,
+                color: colorScheme.primary,
                 size: 58,
               );
             },
           ),
         ),
         const SizedBox(height: 15),
-        const Text(
+        Text(
           'LeafItToMe',
           style: TextStyle(
-            color: _AboutColors.darkGreen,
+            color: colorScheme.onSurface,
             fontSize: 25,
             fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           'Kenali Daunnya, Jaga Tanamannya',
           textAlign: TextAlign.center,
-          style: TextStyle(color: _AboutColors.secondaryText, fontSize: 13),
+          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
         ),
         const SizedBox(height: 11),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
           decoration: BoxDecoration(
-            color: _AboutColors.primaryGreen.withValues(alpha: 0.10),
+            color: colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.10),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: const Text(
+          child: Text(
             'Versi $_appVersion',
             style: TextStyle(
-              color: _AboutColors.primaryGreen,
+              color: colorScheme.primary,
               fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
@@ -276,8 +302,8 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
-        color: _AboutColors.darkGreen,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurface,
         fontSize: 18,
         fontWeight: FontWeight.w700,
       ),
@@ -292,12 +318,13 @@ class _InformationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: _AboutColors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _AboutColors.border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: child,
     );
@@ -317,6 +344,10 @@ class _FeatureItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
@@ -326,10 +357,12 @@ class _FeatureItem extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: _AboutColors.primaryGreen.withValues(alpha: 0.09),
+              color: colorScheme.primary.withValues(
+                alpha: isDark ? 0.16 : 0.09,
+              ),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, color: _AboutColors.primaryGreen, size: 22),
+            child: Icon(icon, color: colorScheme.primary, size: 22),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -338,8 +371,8 @@ class _FeatureItem extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: _AboutColors.darkGreen,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -347,8 +380,8 @@ class _FeatureItem extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   description,
-                  style: const TextStyle(
-                    color: _AboutColors.secondaryText,
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 12,
                     height: 1.4,
                   ),
@@ -375,6 +408,10 @@ class _InformationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -384,10 +421,12 @@ class _InformationRow extends StatelessWidget {
             width: 39,
             height: 39,
             decoration: BoxDecoration(
-              color: _AboutColors.primaryGreen.withValues(alpha: 0.09),
+              color: colorScheme.primary.withValues(
+                alpha: isDark ? 0.16 : 0.09,
+              ),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, color: _AboutColors.primaryGreen, size: 20),
+            child: Icon(icon, color: colorScheme.primary, size: 20),
           ),
           const SizedBox(width: 13),
           SizedBox(
@@ -396,8 +435,8 @@ class _InformationRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: 10),
               child: Text(
                 label,
-                style: const TextStyle(
-                  color: _AboutColors.secondaryText,
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
                   fontSize: 13,
                 ),
               ),
@@ -410,8 +449,8 @@ class _InformationRow extends StatelessWidget {
               child: Text(
                 value,
                 textAlign: TextAlign.left,
-                style: const TextStyle(
-                  color: _AboutColors.darkGreen,
+                style: TextStyle(
+                  color: colorScheme.onSurface,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   height: 1.4,
@@ -430,18 +469,13 @@ class _CardDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 10),
-      child: Divider(height: 1, thickness: 1, color: _AboutColors.border),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Divider(
+        height: 1,
+        thickness: 1,
+        color: Theme.of(context).colorScheme.outlineVariant,
+      ),
     );
   }
-}
-
-abstract final class _AboutColors {
-  static const Color background = Color(0xFFFBFCF7);
-  static const Color white = Color(0xFFFFFFFF);
-  static const Color primaryGreen = Color(0xFF2D8952);
-  static const Color darkGreen = Color(0xFF123F2E);
-  static const Color secondaryText = Color(0xFF74867C);
-  static const Color border = Color(0xFFD7E1D9);
 }

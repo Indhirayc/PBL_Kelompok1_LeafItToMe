@@ -112,9 +112,10 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
   }
 
   void _showContactInformation() {
+    final colorScheme = Theme.of(context).colorScheme;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: _HelpColors.white,
+      backgroundColor: colorScheme.surface,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -127,19 +128,19 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Hubungi Kami',
                   style: TextStyle(
-                    color: _HelpColors.darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 19,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 7),
-                const Text(
+                Text(
                   'Jika kamu masih mengalami kendala, hubungi tim LeafItToMe.',
                   style: TextStyle(
-                    color: _HelpColors.secondaryText,
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 13,
                     height: 1.45,
                   ),
@@ -166,12 +167,14 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final filteredItems = _filteredFaqItems;
 
     return Scaffold(
-      backgroundColor: _HelpColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -181,30 +184,31 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
           onPressed: () {
             context.pop();
           },
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             size: 20,
           ),
         ),
         centerTitle: false,
         titleSpacing: 0,
-        title: const Text(
+        title: Text(
           'Bantuan & FAQ',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Color(0xFF1F3826),
+            color: colorScheme.onSurface,
             fontSize: 20,
             fontWeight: FontWeight.w700,
           ),
         ),
       ),
       body: AppContentLayout(
+        maxWidth: AppPageSpacing.profileSubpageMaxWidth,
         child: SafeArea(
           top: false,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(27, 18, 27, 32),
+            padding: AppPageSpacing.pagePadding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -212,19 +216,19 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
                 const SizedBox(height: 24),
                 _buildSearchField(),
                 const SizedBox(height: 28),
-                const Text(
+                Text(
                   'Pertanyaan yang Sering Diajukan',
                   style: TextStyle(
-                    color: _HelpColors.darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 7),
-                const Text(
+                Text(
                   'Temukan jawaban mengenai penggunaan LeafItToMe.',
                   style: TextStyle(
-                    color: _HelpColors.secondaryText,
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 13,
                     height: 1.4,
                   ),
@@ -245,17 +249,23 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
   }
 
   Widget _buildHelpHeader() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF8F0),
+        color: isDark
+            ? colorScheme.primary.withValues(alpha: 0.14)
+            : const Color(0xFFEFF8F0),
         borderRadius: BorderRadius.circular(18),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          _HelpHeaderIcon(),
-          SizedBox(width: 16),
+          const _HelpHeaderIcon(),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -263,16 +273,16 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
                 Text(
                   'Ada yang bisa dibantu?',
                   style: TextStyle(
-                    color: _HelpColors.darkGreen,
+                    color: colorScheme.onSurface,
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
                   'Cari pertanyaan atau lihat panduan penggunaan aplikasi.',
                   style: TextStyle(
-                    color: _HelpColors.secondaryText,
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 13,
                     height: 1.45,
                   ),
@@ -286,22 +296,26 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
   }
 
   Widget _buildSearchField() {
+    final colorScheme = Theme.of(context).colorScheme;
     return TextField(
       controller: _searchController,
-      cursorColor: _HelpColors.primaryGreen,
+      cursorColor: colorScheme.primary,
       textInputAction: TextInputAction.search,
       onChanged: (value) {
         setState(() {
           _searchQuery = value;
         });
       },
-      style: const TextStyle(color: _HelpColors.darkGreen, fontSize: 14),
+      style: TextStyle(color: colorScheme.onSurface, fontSize: 14),
       decoration: InputDecoration(
         hintText: 'Cari bantuan...',
-        hintStyle: const TextStyle(color: Color(0xFF9AA9A0), fontSize: 14),
-        prefixIcon: const Icon(
+        hintStyle: TextStyle(
+          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+          fontSize: 14,
+        ),
+        prefixIcon: Icon(
           Icons.search_rounded,
-          color: _HelpColors.primaryGreen,
+          color: colorScheme.primary,
           size: 22,
         ),
         suffixIcon: _searchQuery.isNotEmpty
@@ -314,23 +328,23 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
                   });
                 },
                 tooltip: 'Hapus pencarian',
-                icon: const Icon(
+                icon: Icon(
                   Icons.close_rounded,
-                  color: _HelpColors.secondaryText,
+                  color: colorScheme.onSurfaceVariant,
                   size: 20,
                 ),
               )
             : null,
         filled: true,
-        fillColor: _HelpColors.white,
+        fillColor: colorScheme.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 15,
         ),
-        border: _searchBorder(),
-        enabledBorder: _searchBorder(),
+        border: _searchBorder(color: colorScheme.outlineVariant),
+        enabledBorder: _searchBorder(color: colorScheme.outlineVariant),
         focusedBorder: _searchBorder(
-          color: _HelpColors.primaryGreen,
+          color: colorScheme.primary,
           width: 1.4,
         ),
       ),
@@ -338,14 +352,17 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
   }
 
   Widget _buildFaqList(List<_FaqItemData> items) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: _HelpColors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _HelpColors.border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
         children: List.generate(items.length, (index) {
           final item = items[index];
           final isLastItem = index == items.length - 1;
@@ -355,10 +372,8 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
               Theme(
                 data: Theme.of(context).copyWith(
                   dividerColor: Colors.transparent,
-                  splashColor: _HelpColors.primaryGreen.withValues(alpha: 0.05),
-                  highlightColor: _HelpColors.primaryGreen.withValues(
-                    alpha: 0.03,
-                  ),
+                  splashColor: colorScheme.primary.withValues(alpha: 0.05),
+                  highlightColor: colorScheme.primary.withValues(alpha: 0.03),
                 ),
                 child: ExpansionTile(
                   tilePadding: const EdgeInsets.symmetric(
@@ -366,12 +381,12 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
                     vertical: 5,
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                  iconColor: _HelpColors.primaryGreen,
-                  collapsedIconColor: _HelpColors.secondaryText,
+                  iconColor: colorScheme.primary,
+                  collapsedIconColor: colorScheme.onSurfaceVariant,
                   title: Text(
                     item.question,
-                    style: const TextStyle(
-                      color: _HelpColors.darkGreen,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                       height: 1.35,
@@ -382,8 +397,8 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         item.answer,
-                        style: const TextStyle(
-                          color: _HelpColors.secondaryText,
+                        style: TextStyle(
+                          color: colorScheme.onSurfaceVariant,
                           fontSize: 13,
                           height: 1.55,
                         ),
@@ -393,50 +408,52 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
                 ),
               ),
               if (!isLastItem)
-                const Divider(
+                Divider(
                   height: 1,
                   thickness: 1,
                   indent: 16,
                   endIndent: 16,
-                  color: _HelpColors.border,
+                  color: colorScheme.outlineVariant,
                 ),
             ],
           );
         }),
+        ),
       ),
     );
   }
 
   Widget _buildEmptySearchResult() {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
       decoration: BoxDecoration(
-        color: _HelpColors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _HelpColors.border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
-      child: const Column(
+      child: Column(
         children: [
           Icon(
             Icons.search_off_rounded,
-            color: _HelpColors.secondaryText,
+            color: colorScheme.onSurfaceVariant,
             size: 42,
           ),
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
           Text(
             'Bantuan tidak ditemukan',
             style: TextStyle(
-              color: _HelpColors.darkGreen,
+              color: colorScheme.onSurface,
               fontSize: 15,
               fontWeight: FontWeight.w700,
             ),
           ),
-          SizedBox(height: 6),
+          const SizedBox(height: 6),
           Text(
             'Coba gunakan kata kunci yang berbeda.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: _HelpColors.secondaryText, fontSize: 13),
+            style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
           ),
         ],
       ),
@@ -444,13 +461,17 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
   }
 
   Widget _buildContactCard() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: _HelpColors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _HelpColors.border),
+        border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Column(
         children: [
@@ -458,31 +479,31 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: _HelpColors.primaryGreen.withValues(alpha: 0.10),
+              color: colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.10),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.support_agent_rounded,
-              color: _HelpColors.primaryGreen,
+              color: colorScheme.primary,
               size: 26,
             ),
           ),
           const SizedBox(height: 13),
-          const Text(
+          Text(
             'Masih membutuhkan bantuan?',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: _HelpColors.darkGreen,
+              color: colorScheme.onSurface,
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Hubungi tim LeafItToMe jika masalahmu belum terselesaikan.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: _HelpColors.secondaryText,
+              color: colorScheme.onSurfaceVariant,
               fontSize: 13,
               height: 1.45,
             ),
@@ -500,8 +521,8 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
               ),
               style: ElevatedButton.styleFrom(
                 elevation: 0,
-                backgroundColor: _HelpColors.primaryGreen,
-                foregroundColor: _HelpColors.white,
+                backgroundColor: colorScheme.primary,
+                foregroundColor: colorScheme.onPrimary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(13),
                 ),
@@ -514,7 +535,7 @@ class _HelpFaqPageState extends State<HelpFaqPage> {
   }
 
   OutlineInputBorder _searchBorder({
-    Color color = _HelpColors.border,
+    required Color color,
     double width = 1,
   }) {
     return OutlineInputBorder(
@@ -529,16 +550,17 @@ class _HelpHeaderIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: 52,
       height: 52,
       decoration: BoxDecoration(
-        color: _HelpColors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(15),
       ),
-      child: const Icon(
+      child: Icon(
         Icons.help_outline_rounded,
-        color: _HelpColors.primaryGreen,
+        color: colorScheme.primary,
         size: 28,
       ),
     );
@@ -558,11 +580,17 @@ class _ContactItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFFF5F9F4),
+        color: isDark
+            ? colorScheme.primary.withValues(alpha: 0.12)
+            : const Color(0xFFF5F9F4),
         borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
@@ -571,10 +599,10 @@ class _ContactItem extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: _HelpColors.primaryGreen.withValues(alpha: 0.10),
+              color: colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.10),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, color: _HelpColors.primaryGreen, size: 21),
+            child: Icon(icon, color: colorScheme.primary, size: 21),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -583,16 +611,16 @@ class _ContactItem extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: _HelpColors.secondaryText,
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
                     fontSize: 12,
                   ),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: _HelpColors.darkGreen,
+                  style: TextStyle(
+                    color: colorScheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -616,13 +644,4 @@ class _FaqItemData {
   final String question;
   final String answer;
   final List<String> keywords;
-}
-
-abstract final class _HelpColors {
-  static const Color background = Color(0xFFFBFCF7);
-  static const Color white = Color(0xFFFFFFFF);
-  static const Color primaryGreen = Color(0xFF2D8952);
-  static const Color darkGreen = Color(0xFF123F2E);
-  static const Color secondaryText = Color(0xFF74867C);
-  static const Color border = Color(0xFFD7E1D9);
 }

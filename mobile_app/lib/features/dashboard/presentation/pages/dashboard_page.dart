@@ -3,27 +3,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_breakpoints.dart';
+import '../../../../core/providers/database_providers.dart';
 import '../../../../core/widgets/app_content_layout.dart';
+import '../../../../core/widgets/app_feedback.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/main_bottom_navigation.dart';
+import '../../../../features/tutorial/data/tutorial_steps.dart';
+import '../../../../features/tutorial/presentation/controllers/tutorial_controller.dart';
+import '../../../../features/tutorial/presentation/widgets/tutorial_target.dart';
 import '../../../../features/detection/presentation/pages/data_inspection_page.dart'
     show InspectionPlant;
-import '../../../../features/history/data/history_data.dart' show HistoryData;
+import '../../../../features/history/data/history_data.dart'
+    show HistoryData, HistoryPlant;
 import '../../../../features/plants/models/plant.dart';
 import '../../../../features/plants/providers/plant_provider.dart';
+import '../../../../features/plants/widgets/plant_activity_stats_row.dart';
+import '../../../../features/plants/widgets/plant_image.dart';
 
-class DashboardPage extends ConsumerStatefulWidget {
+class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
-
-  @override
-  ConsumerState<DashboardPage> createState() => _DashboardPageState();
-}
-
-class _DashboardPageState extends ConsumerState<DashboardPage> {
-  // Flag untuk mendemonstrasikan 2 kondisi:
-  // true = sudah memiliki tanaman
-  // false = belum memiliki tanaman
-  bool _hasPlants = true;
 
   static const Color primaryGreen = Color(0xFF2F7D4A);
   static const Color darkGreen = Color(0xFF183E2D);
@@ -33,32 +31,38 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   static const Color accentGreen = Color(0xFFE8F5E9);
 
   void _showNavigationError(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Data tanaman tidak ditemukan.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    AppFeedback.showWarning(context, 'Data tanaman tidak ditemukan.');
   }
 
   void _openPlantDetail(BuildContext context, String id) {
     context.pushNamed('plant-detail', pathParameters: {'plantId': id});
   }
 
-  void _openPlantHistory(BuildContext context, String plantId) {
-    final plant = HistoryData.plantById(plantId);
+  void _openPlantHistory(BuildContext context, WidgetRef ref, String plantId) {
+    final plant = ref.read(plantByIdProvider(plantId));
     if (plant == null) {
       _showNavigationError(context);
       return;
     }
 
-    context.pushNamed('history', extra: plant);
+    context.pushNamed(
+      'history',
+      extra: HistoryPlant(
+        id: plant.id,
+        name: plant.name,
+        location: plant.location,
+        userId: plant.userId,
+        imagePath: plant.imagePath,
+      ),
+    );
   }
 
-  void _openLatestHistoryDetail(BuildContext context, String plantId) {
-    final records = HistoryData.recordsByPlantId(plantId);
+  void _openLatestHistoryDetail(
+    BuildContext context,
+    String plantId,
+    String userId,
+  ) {
+    final records = HistoryData.recordsByPlantId(plantId, userId: userId);
     if (records.isEmpty) {
       _showNavigationError(context);
       return;
@@ -74,188 +78,161 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         id: plant.id,
         name: plant.name,
         location: plant.location,
+        imagePath: plant.imagePath,
       ),
     );
   }
 
-  String _nextPlantId(List<Plant> plants) {
-    var maxNumber = 0;
-    for (final plant in plants) {
-      final parts = plant.id.split('-');
-      if (parts.length < 2) {
-        continue;
+  Future<void> _openAddPlant(BuildContext context, WidgetRef ref) async {
+    try {
+      final nextId = await ref.read(plantProvider.notifier).nextPlantId();
+      if (context.mounted) {
+        context.pushNamed('add-plant', extra: nextId);
       }
-
-      final number = int.tryParse(parts.last);
-      if (number != null && number > maxNumber) {
-        maxNumber = number;
+    } catch (error, stackTrace) {
+      debugPrint('Gagal menyiapkan ID tanaman: $error\n$stackTrace');
+      if (context.mounted) {
+        AppFeedback.showError(context, 'Form tambah tanaman belum dapat dibuka.');
       }
     }
-
-    return 'TMT-${(maxNumber + 1).toString().padLeft(3, '0')}';
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isNarrowScreen = MediaQuery.sizeOf(context).width < 380;
+  Widget build(BuildContext context, WidgetRef ref) {
     final plantsAsync = ref.watch(plantProvider);
+    final currentUserId = ref.watch(currentUserIdProvider);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final hasPlants = (plantsAsync.value ?? const <Plant>[]).isNotEmpty;
+      final userRepo = ref.read(userRepositoryProvider);
+      final serverCompleted = userRepo.usesPhpAuth
+          ? userRepo.currentSession?.user.tutorialCompleted
+          : null;
+      TutorialController.instance.maybeStartFirstTime(
+        context,
+        userId: currentUserId,
+        hasPlants: hasPlants,
+        serverCompleted: serverCompleted,
+        resolveServerCompleted: userRepo.usesPhpAuth
+            ? () async => (await userRepo.getCurrentUserProfile())?.tutorialCompleted
+            : null,
+        onCompleted: userRepo.markTutorialCompleted,
+      );
+    });
 
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        toolbarHeight: 72,
-        backgroundColor: backgroundColor,
+        toolbarHeight: 64,
+        backgroundColor: theme.scaffoldBackgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         titleSpacing: 20,
         title: Padding(
-          padding: const EdgeInsets.only(top: 12.0),
+          padding: const EdgeInsets.only(top: 4.0),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              if (!isNarrowScreen) ...[
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: primaryGreen.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.eco, color: primaryGreen, size: 22),
+              Image.asset(
+                'assets/images/splash/leafittome_logo.png',
+                width: 38,
+                height: 38,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (context, error, stackTrace) => Icon(
+                  Icons.eco_rounded,
+                  color: colorScheme.primary,
+                  size: 28,
                 ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'LeafItToMe',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Color(0xFF1F3826),
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'LeafItToMe',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.3,
                     ),
-                    if (!isNarrowScreen) ...[
-                      const SizedBox(height: 1),
-                      const Text(
-                        'Beranda',
-                        style: TextStyle(
-                          color: Color(0xFF75857B),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    'Beranda',
+                    style: TextStyle(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
         actions: [
-          // Toggle Switch untuk memudahkan pengujian 2 kondisi (Sudah vs Belum memiliki tanaman)
           Padding(
-            padding: const EdgeInsets.only(top: 12.0, right: 20.0),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: primaryGreen.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: primaryGreen.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (!isNarrowScreen)
-                      Text(
-                        _hasPlants ? 'Ada Tanaman' : 'Belum Ada',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: primaryGreen,
-                        ),
-                      ),
-                    if (!isNarrowScreen) const SizedBox(width: 6),
-                    Semantics(
-                      label: 'Tampilkan status tanaman pada beranda',
-                      value: _hasPlants ? 'Ada tanaman' : 'Belum ada tanaman',
-                      child: Transform.scale(
-                        scale: 0.72,
-                        child: Switch(
-                          value: _hasPlants,
-                          activeTrackColor: primaryGreen,
-                          onChanged: (val) {
-                            setState(() {
-                              _hasPlants = val;
-                            });
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              key: const Key('dashboardRemindersButton'),
+              tooltip: 'Pengingat Tanaman',
+              onPressed: () => context.pushNamed('reminders'),
+              icon: Icon(
+                Icons.notifications_outlined,
+                color: colorScheme.onSurface,
               ),
             ),
           ),
         ],
       ),
       body: SafeArea(
+        top: false,
         child: SingleChildScrollView(
           child: AppContentLayout(
             child: Padding(
-              padding: const EdgeInsets.all(20.0),
+              padding: const EdgeInsets.fromLTRB(20.0, 6.0, 20.0, 24.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 12),
                   // Banner Salam & Perkenalan
-                  _buildGreetingHeader(),
+                  _buildGreetingHeader(
+                    hasPlants: plantsAsync.value?.isNotEmpty ?? false,
+                  ),
                   const SizedBox(height: 20),
 
-                  // Tampilan Kondisi (Sudah vs Belum Memiliki Tanaman)
-                  if (_hasPlants)
-                    plantsAsync.when(
-                      data: (plants) => plants.isEmpty
-                          ? _buildEmptyDashboard(context, plants)
-                          : _buildActivePlantsDashboard(context, plants),
-                      loading: () => const Center(
-                        child: CircularProgressIndicator(
-                          color: Color(0xFF2F7D4A),
-                        ),
+                  plantsAsync.when(
+                    data: (plants) => plants.isEmpty
+                        ? _buildEmptyDashboard(context, ref)
+                        : _buildActivePlantsDashboard(context, plants, ref),
+                    loading: () => const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF2F7D4A),
                       ),
-                      error: (error, stackTrace) => Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('Data tanaman belum dapat dimuat.'),
-                            TextButton(
-                              onPressed: () => ref
-                                  .read(plantProvider.notifier)
-                                  .refreshPlants(),
-                              child: const Text('Coba Lagi'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    _buildEmptyDashboard(
-                      context,
-                      plantsAsync.value ?? initialPlants,
                     ),
+                    error: (error, stackTrace) => Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Data tanaman belum dapat dimuat.'),
+                          TextButton(
+                            onPressed: () => ref
+                                .read(plantProvider.notifier)
+                                .refreshPlants(),
+                            child: const Text('Coba Lagi'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -266,37 +243,42 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     );
   }
 
-  Widget _buildGreetingHeader() {
+  Widget _buildGreetingHeader({required bool hasPlants}) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [darkGreen, primaryGreen],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+        borderRadius: BorderRadius.circular(22),
+        image: const DecorationImage(
+          image: AssetImage('assets/images/banner_beranda.jpg'),
+          fit: BoxFit.cover,
+          alignment: Alignment.centerRight,
         ),
-        borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: darkGreen.withValues(alpha: 0.15),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: const Color(0xFF0F3622).withValues(alpha: 0.18),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -10,
-            bottom: -20,
-            child: Icon(
-              Icons.energy_savings_leaf_rounded,
-              size: 110,
-              color: Colors.white.withValues(alpha: 0.12),
-            ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            colors: [
+              Colors.black.withValues(alpha: 0.35),
+              Colors.black.withValues(alpha: 0.15),
+              Colors.transparent,
+            ],
+            stops: const [0.0, 0.65, 1.0],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
           ),
-          Column(
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 60),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
@@ -305,35 +287,54 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                   color: Colors.white,
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
+                  letterSpacing: -0.2,
+                  shadows: [
+                    Shadow(
+                      color: Colors.black45,
+                      blurRadius: 6,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                _hasPlants
+                hasPlants
                     ? 'Pantau kesehatan tanamanmu & ikuti panduan perawatan harian.'
                     : 'Mulai petualangan berkebunmu dengan menambah tanaman pertamamu.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: Colors.white.withValues(alpha: 0.95),
                   fontSize: 13,
-                  height: 1.4,
+                  height: 1.45,
+                  shadows: const [
+                    Shadow(
+                      color: Colors.black45,
+                      blurRadius: 4,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   // --- KONDISI 1: BELUM MEMILIKI TANAMAN (EMPTY STATE) ---
-  Widget _buildEmptyDashboard(BuildContext context, List<Plant> plants) {
+  Widget _buildEmptyDashboard(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: colorScheme.outlineVariant),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -347,37 +348,42 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: accentGreen,
+              color: isDark
+                  ? colorScheme.primary.withValues(alpha: 0.18)
+                  : accentGreen,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.yard_outlined,
               size: 56,
-              color: primaryGreen,
+              color: colorScheme.primary,
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Belum Memiliki Tanaman',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: darkGreen,
+              color: colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Kamu belum merawat tanaman apapun saat ini.\nTambah tanaman baru atau pelajari panduan budidaya!',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: secondaryText, height: 1.4),
+            style: TextStyle(
+              fontSize: 13,
+              color: colorScheme.onSurfaceVariant,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 20),
           ElevatedButton.icon(
-            onPressed: () =>
-                context.pushNamed('add-plant', extra: _nextPlantId(plants)),
+            onPressed: () => _openAddPlant(context, ref),
             style: ElevatedButton.styleFrom(
-              backgroundColor: primaryGreen,
-              foregroundColor: Colors.white,
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -396,40 +402,20 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
   }
 
   // --- KONDISI 2: SUDAH MEMILIKI TANAMAN (ACTIVE STATE) ---
-  Widget _buildActivePlantsDashboard(BuildContext context, List<Plant> plants) {
-    final healthyCount = plants
-        .where((plant) => plant.status.toLowerCase() == 'sehat')
-        .length;
+  Widget _buildActivePlantsDashboard(
+    BuildContext context,
+    List<Plant> plants,
+    WidgetRef ref,
+  ) {
+    final stats =
+        ref.watch(plantActivityStatsProvider).value ?? PlantActivityStats.empty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Ringkasan Status Tanaman (Stat Cards)
-        Row(
-          children: [
-            Expanded(
-              child: _buildStatCard(
-                title: 'Total Tanaman',
-                value: '${plants.length}',
-                color: primaryGreen,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                title: 'Kondisi Sehat',
-                value: '$healthyCount',
-                color: const Color(0xFF2E7D32),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildStatCard(
-                title: 'Perlu Perhatian',
-                value: '${plants.length - healthyCount}',
-                color: const Color(0xFFED6C02),
-              ),
-            ),
-          ],
+        // Ringkasan Status Tanaman (3 Stat Cards)
+        TutorialTarget(
+          id: TutorialTargetId.dashboardStats,
+          child: PlantActivityStatsRow(stats: stats),
         ),
         const SizedBox(height: 24),
 
@@ -439,12 +425,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
           children: [
             GestureDetector(
               onTap: () => context.goNamed('plants'),
-              child: const Text(
+              child: Text(
                 'Tanamanku',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: darkGreen,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
             ),
@@ -468,21 +454,24 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     width: cardWidth,
                     child: _buildPlantItemCard(
                       name: plant.name,
-                      code: plant.id,
                       location: plant.location,
                       lastCheck: plant.lastInspectionDate,
                       status: plant.status,
                       isHealthy: plant.status.toLowerCase() == 'sehat',
+                      imagePath: plant.imagePath,
                       onTap: () => _openPlantDetail(context, plant.id),
                       onOpenSummary: () => _showPlantDetailModal(
                         context,
                         plant.name,
-                        plant.id,
                         plant.status,
                       ),
-                      onOpenHistory: () => _openPlantHistory(context, plant.id),
-                      onOpenLatestHistory: () =>
-                          _openLatestHistoryDetail(context, plant.id),
+                      onOpenHistory: () =>
+                          _openPlantHistory(context, ref, plant.id),
+                      onOpenLatestHistory: () => _openLatestHistoryDetail(
+                        context,
+                        plant.id,
+                        plant.userId,
+                      ),
                       onInspect: () => _openInspection(context, plant),
                     ),
                   ),
@@ -494,230 +483,204 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     );
   }
 
-  Widget _buildStatCard({
-    required String title,
-    required String value,
-    required Color color,
-  }) {
-    return Container(
-      height: 76,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: darkGreen,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildPlantItemCard({
     required String name,
-    required String code,
     required String location,
     required String lastCheck,
     required String status,
     required bool isHealthy,
+    String? imagePath,
     required VoidCallback onTap,
     required VoidCallback onOpenSummary,
     required VoidCallback onOpenHistory,
     required VoidCallback onOpenLatestHistory,
     required VoidCallback onInspect,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    return Builder(
+      builder: (context) {
+        final theme = Theme.of(context);
+        final colorScheme = theme.colorScheme;
+        final isDark = theme.brightness == Brightness.dark;
+        final healthyBadgeBg =
+            isDark ? const Color(0xFF193221) : const Color(0xFFE8F5E9);
+        final attentionBadgeBg =
+            isDark ? const Color(0xFF332512) : const Color(0xFFFFF3E0);
+        final healthyColor =
+            isDark ? const Color(0xFF66BB6A) : const Color(0xFF2E7D32);
+        final attentionColor =
+            isDark ? const Color(0xFFFFB74D) : const Color(0xFFED6C02);
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colorScheme.outlineVariant),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: isHealthy
-                      ? const Color(0xFFE8F5E9)
-                      : const Color(0xFFFFF3E0),
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Icon(
-                    Icons.eco_rounded,
-                    color: isHealthy
-                        ? const Color(0xFF2E7D32)
-                        : const Color(0xFFED6C02),
-                    size: 26,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: isHealthy ? healthyBadgeBg : attentionBadgeBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: buildPlantPhotoOrFallback(
+                      imagePath: imagePath,
+                      size: 48,
+                      fallback: Center(
+                        child: Icon(
+                          Icons.eco_rounded,
+                          color: isHealthy ? healthyColor : attentionColor,
+                          size: 26,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GestureDetector(
-                      onTap: onOpenSummary,
-                      child: Text(
-                        name,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: darkGreen,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$code • $location',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: secondaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    GestureDetector(
-                      onTap: onInspect,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isHealthy
-                              ? const Color(0xFFE8F5E9)
-                              : const Color(0xFFFFF3E0),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          status,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isHealthy
-                                ? const Color(0xFF2E7D32)
-                                : const Color(0xFFED6C02),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        GestureDetector(
+                          onTap: onOpenSummary,
+                          child: Text(
+                            name,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const Divider(height: 1, color: borderColor),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GestureDetector(
-                      onTap: onOpenHistory,
-                      child: const Text(
-                        'Pemeriksaan terakhir',
-                        style: TextStyle(fontSize: 11, color: secondaryText),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    GestureDetector(
-                      onTap: onOpenLatestHistory,
-                      child: Text(
-                        lastCheck,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: darkGreen,
+                        const SizedBox(height: 2),
+                        Text(
+                          location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 6),
+                        GestureDetector(
+                          onTap: onInspect,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  isHealthy ? healthyBadgeBg : attentionBadgeBg,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color:
+                                    isHealthy ? healthyColor : attentionColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              OutlinedButton(
-                onPressed: onTap,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: primaryGreen,
-                  side: const BorderSide(color: primaryGreen, width: 1),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    Text(
-                      'Lihat Detail',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Divider(height: 1, color: colorScheme.outlineVariant),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        GestureDetector(
+                          onTap: onOpenHistory,
+                          child: Text(
+                            'Pemeriksaan terakhir',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        GestureDetector(
+                          onTap: onOpenLatestHistory,
+                          child: Text(
+                            lastCheck,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    SizedBox(width: 4),
-                    Icon(Icons.chevron_right, size: 16),
-                  ],
-                ),
+                  ),
+                  OutlinedButton(
+                    onPressed: onTap,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colorScheme.primary,
+                      side: BorderSide(color: colorScheme.primary, width: 1),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Lihat Detail',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(width: 4),
+                        Icon(Icons.chevron_right, size: 16),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   void _showPlantDetailModal(
     BuildContext context,
     String name,
-    String code,
     String status,
   ) {
     showModalBottomSheet(
@@ -725,7 +688,9 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
+      builder: (modalContext) {
+        final theme = Theme.of(modalContext);
+        final colorScheme = theme.colorScheme;
         return Padding(
           padding: const EdgeInsets.all(24.0),
           child: Column(
@@ -737,7 +702,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: borderColor,
+                    color: colorScheme.outlineVariant,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -747,31 +712,30 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                 name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: darkGreen,
+                  color: colorScheme.onSurface,
                 ),
-              ),
-              Text(
-                'ID Tanaman: $code',
-                style: const TextStyle(fontSize: 13, color: secondaryText),
               ),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: backgroundColor,
+                  color: theme.scaffoldBackgroundColor,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline, color: primaryGreen),
+                    Icon(Icons.info_outline, color: colorScheme.primary),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Status Tanaman: $status.\nKondisi terpantau baik dan dalam masa pertumbuhan.',
-                        style: const TextStyle(fontSize: 13, color: darkGreen),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ],
